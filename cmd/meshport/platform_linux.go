@@ -117,3 +117,6 @@ func setAutostart(on bool) error {
 	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Meshport\nComment=Meshport private mesh client\nExec=\"%s\" --minimized\nIcon=meshport\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exe)
 	return os.WriteFile(f, []byte(desktop), 0o644)
 }
+func installClient([]string) error {
+	return fmt.Errorf("use your Linux package manager or replace the desktop binary")
+}

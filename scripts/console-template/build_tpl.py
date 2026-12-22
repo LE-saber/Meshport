@@ -191,6 +191,7 @@ rep('<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px">\n<
     + svg('{{I.check}}', 15) + '<span>{{s.approve}}</span></button><button type="button" onClick="{{dv.reject}}" style="' + BTN + '; height: 40px">'
     + svg('{{I.x}}', 15) + '<span>{{s.reject}}</span></button></sc-if>\n'
     '<button type="button" onClick="{{dv.edit}}" style="' + BTN + '; height: 40px">' + svg('{{I.edit}}', 15) + '<span>{{s.edit}}</span></button>\n'
+    '<sc-if value="{{dv.canRecover}}"><button type="button" onClick="{{dv.recover}}" style="' + BTN + '; height: 40px">' + svg('{{I.edit}}', 15) + '<span>{{dv.recoveryLabel}}</span></button></sc-if>\n'
     '<sc-if value="{{dv.online}}"><button type="button" onClick="{{dv.command}}" style="' + BTN + '; height: 40px">' + svg('{{I.terminal}}', 15) + '<span>{{s.remoteCmd}}</span></button></sc-if>\n'
     '<sc-if value="{{dv.canToggle}}"><button onClick="{{dv.toggle}}"')
 rep('<span>{{dv.toggleLabel}}</span></button>', '<span>{{dv.toggleLabel}}</span></button></sc-if>')

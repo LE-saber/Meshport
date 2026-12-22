@@ -11,8 +11,11 @@ window.MeshportEnrollment = (() => {
       try {
         let code = String(value || '').trim();
         if (code.includes('#')) code = code.slice(code.indexOf('#') + 1);
+        if(code.startsWith('mprestore1.') && code.length<=1600){
+          fields.enroll.value=code;fields.enroll.dispatchEvent(new Event('input'));error.textContent='';return;
+        }
         if (/^mpe_[A-Za-z0-9_-]+$/.test(code)) {
-          fields.enroll.value = code; error.textContent = ''; return;
+          fields.enroll.value = code;fields.enroll.dispatchEvent(new Event('input')); error.textContent = ''; return;
         }
         if (!code.startsWith('mpjoin1.') || code.length > 4096) throw new Error(mpText('不是有效的 Meshport 安全註冊碼'));
         const encoded = code.slice(8).replace(/-/g, '+').replace(/_/g, '/');
@@ -26,7 +29,7 @@ window.MeshportEnrollment = (() => {
       } catch (e) { error.textContent = e.message; }
     };
     fields.enroll.addEventListener('change', () => {
-      if (fields.enroll.value.includes('mpjoin1.')) acceptScan(fields.enroll.value);
+      if (fields.enroll.value.includes('mpjoin1.')||fields.enroll.value.includes('mprestore1.')) acceptScan(fields.enroll.value);
     });
     const file = document.createElement('input');
     file.type = 'file'; file.accept = 'image/*'; file.hidden = true;

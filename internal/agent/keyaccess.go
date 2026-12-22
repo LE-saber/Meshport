@@ -66,26 +66,35 @@ func (a *Agent) hViewKeys(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	a.keyAccess.Lock()
 	defer a.keyAccess.Unlock()
-	if time.Now().Before(a.keyAccess.blockedUntil) {
-		return nil, &client.APIError{Status: 429, Code: "too_many_attempts", Message: "請稍後再試"}
-	}
 	s := a.st.get()
-	if s.KeyViewPasswordHash == "" {
-		return nil, errors.New("請先設定自己的密鑰密碼")
+	if err := a.checkKeyPassword(s, req.Password); err != nil {
+		return nil, err
 	}
-	if len(req.Password) > 72 || bcrypt.CompareHashAndPassword([]byte(s.KeyViewPasswordHash), []byte(req.Password)) != nil {
-		a.keyAccess.failures++
-		if a.keyAccess.failures >= 5 {
-			a.keyAccess.failures = 0
-			a.keyAccess.blockedUntil = time.Now().Add(30 * time.Second)
-		}
-		return nil, errors.New("密鑰密碼不正確")
-	}
-	a.keyAccess.failures = 0
 	return map[string]string{
 		"identity_public_key":  client.PubKey(s.identity()),
 		"identity_fingerprint": s.fingerprint(),
 		"e2e_public_key":       s.boxPub(),
 		"server_fingerprint":   s.ServerPin,
 	}, nil
+}
+
+// Caller holds keyAccess. Backup and disclosure share the retry limit.
+func (a *Agent) checkKeyPassword(s State, password string) error {
+	if time.Now().Before(a.keyAccess.blockedUntil) {
+		return &client.APIError{Status: 429, Code: "too_many_attempts", Message: "請稍後再試"}
+	}
+
+	if s.KeyViewPasswordHash == "" {
+		return errors.New("請先設定自己的密鑰密碼")
+	}
+	if len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(s.KeyViewPasswordHash), []byte(password)) != nil {
+		a.keyAccess.failures++
+		if a.keyAccess.failures >= 5 {
+			a.keyAccess.failures = 0
+			a.keyAccess.blockedUntil = time.Now().Add(30 * time.Second)
+		}
+		return errors.New("密鑰密碼不正確")
+	}
+	a.keyAccess.failures = 0
+	return nil
 }

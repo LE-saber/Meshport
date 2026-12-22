@@ -56,7 +56,7 @@ desktop:
 	  os=$${t%/*}; arch=$${t#*/}; n=meshport-desktop-$(VERSION)-$$os-$$arch; d=release/$$n; mkdir -p $$d; \
 	  if [ $$os = windows ]; then \
 	    GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o $$d/meshport.exe ./cmd/meshport || exit 1; \
-	    cp packaging/windows/README.txt $$d/; (cd release && zip -qr $$n.zip $$n); \
+	    cp packaging/windows/Install-Meshport.cmd packaging/windows/README.txt $$d/; (cd release && zip -qr $$n.zip $$n); \
 	  else \
 	    GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o $$d/meshport ./cmd/meshport || exit 1; \
 	    cp packaging/linux/* packaging/icons/* $$d/; tar -C release -czf $$d.tar.gz $$n; \

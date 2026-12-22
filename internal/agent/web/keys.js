@@ -2,7 +2,8 @@
 'use strict';
 let activeKeyView = null;
 function closeKeyView() { if (activeKeyView) activeKeyView(); }
-function openKeyView() {
+function openKeyView(backup=false) {
+  backup=backup===true;
   closeKeyView();
   let setup = !(S.state && S.state.key_password_set), timer = null;
   const password = h('input', { class:'input', type:'password', autocomplete: setup ? 'new-password' : 'current-password', 'aria-label':mpText('密鑰密碼') });
@@ -15,7 +16,7 @@ function openKeyView() {
   };
   activeKeyView=close;
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  const submit = h('button', { class:'btn primary', type:'submit' }, setup ? mpText('設定並查看') : mpText('解鎖查看'));
+  const submit = h('button', { class:'btn primary', type:'submit' }, backup?extra('backup'):setup ? mpText('設定並查看') : mpText('解鎖查看'));
   const form = h('form', { class:'card key-form', onsubmit:async e => {
     e.preventDefault(); error.textContent=''; submit.disabled=true;
     try {
@@ -25,6 +26,10 @@ function openKeyView() {
         S.state.key_password_set=true; setup=false;
       }
       if (!dialog.isConnected) return;
+      if(backup){
+        await api('POST','/local/keys/backup',{password:value});
+        close();toast(extra('saved'));return;
+      }
       const keys=await api('POST','/local/keys/view',{password:value});
       password.value=''; confirmation.value='';
       if (!dialog.isConnected) return;
@@ -42,8 +47,8 @@ function openKeyView() {
       if (dialog.isConnected) error.textContent=mpText(ex.message);
     } finally { submit.disabled=false; }
   }},
-    h('h2',null,setup ? mpText('首次查看：設定密鑰密碼') : mpText('查看自己的密鑰')),
-    h('p',{class:'small muted'},setup ? mpText('請設定自己的查看密碼，至少 8 個字元。之後每次查看都需要輸入。') : mpText('請輸入自己的密鑰密碼。')),
+    h('h2',null,backup?extra('backup'):setup ? mpText('首次查看：設定密鑰密碼') : mpText('查看自己的密鑰')),
+    h('p',{class:'small muted'},backup?extra('backupHint'):setup ? mpText('請設定自己的查看密碼，至少 8 個字元。之後每次查看都需要輸入。') : mpText('請輸入自己的密鑰密碼。')),
     h('label',{class:'field'},h('span',null,mpText('密鑰密碼')),password),
     setup ? h('label',{class:'field'},h('span',null,mpText('確認密鑰密碼')),confirmation) : null,
     error, h('div',{class:'row'},h('button',{class:'btn',type:'button',onclick:close},mpText('取消')),submit));

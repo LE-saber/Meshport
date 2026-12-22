@@ -41,6 +41,7 @@ func (s *Server) registerRoutes() {
 
 	// ---- device self-service
 	A("GET", v+"/ws", AuthDevice, "device", "Device WebSocket: presence, relay, signalling, telemetry, commands (see pkg/proto)", s.hDeviceWS)
+	A("PUT", v+"/me/device/key-backup", AuthDevice, "device", "Store encrypted key backup", s.hPutKeyBackup)
 	A("GET", v+"/me/device", AuthDevice, "device", "This device", s.hMyDevice)
 	A("PATCH", v+"/me/device", AuthDevice, "device", "Update name / OS / LAN IP / NAT type / client version / box key", s.hUpdateMyDevice, "{name?, os?, lan_ip?, nat_type?, client_version?, box_pubkey?}")
 	A("POST", v+"/me/device/rotate-key", AuthDevice, "device", "Rotate the identity key (signed by old and new key)", s.hRotateKey, "{new_pubkey, old_sig, new_sig}")
@@ -81,6 +82,7 @@ func (s *Server) registerRoutes() {
 	A("POST", ad+"/devices/{id}/enable", AuthOperator, "devices", "Re-enable a disabled device", s.hEnableDevice)
 	A("POST", ad+"/devices/{id}/ban", AuthOperator, "security", "Ban a device", s.hBanDevice, "{reason?}")
 	A("POST", ad+"/devices/{id}/unban", AuthOperator, "security", "Lift a ban", s.hUnbanDevice)
+	A("GET", ad+"/devices/{id}/recovery", AuthAdmin, "security", "Read encrypted recovery QR", s.hRecoveryQR)
 	A("POST", ad+"/devices/{id}/rotate-key", AuthOperator, "security", "Require the device to rotate its key", s.hRequireKeyRotation)
 	A("POST", ad+"/devices/{id}/command", AuthOperator, "devices", "Send a remote-management command and wait for the result", s.hDeviceCommand, "{name, args?, timeout_s?}")
 	A("GET", ad+"/groups", AuthViewer, "devices", "Device groups", s.hGroups)

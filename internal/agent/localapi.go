@@ -95,6 +95,8 @@ func (a *Agent) localHandler() http.Handler {
 	})
 	h("GET /local/state", func(w http.ResponseWriter, r *http.Request) (any, error) { return a.stateView(), nil })
 	h("POST /local/keys/password", a.hSetKeyPassword)
+	h("POST /local/keys/backup", a.hBackupKeys)
+	h("POST /local/keys/restore", a.hRestoreKeys)
 	h("POST /local/keys/view", a.hViewKeys)
 	h("POST /local/setup", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var req SetupRequest
@@ -240,6 +242,7 @@ func (a *Agent) localHandler() http.Handler {
 	h("GET /local/logs", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"lines": a.logs.tail(300)}, nil
 	})
+	h("GET /local/update", a.hCheckUpdate)
 	h("GET /local/appearance", a.hAppearance)
 	h("PUT /local/appearance", a.hAppearance)
 	h("GET /local/events", a.hEvents)

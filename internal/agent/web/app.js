@@ -359,6 +359,17 @@ function renderSetup() {
   const err = h('div', { class: 'err small' }, st.status === 'disabled' ? (st.error || '') : '');
   const enrollBox = h('div', { class: 'grid' }, h('label', { class: 'field' }, h('span', null, mpText('註冊碼')), f.enroll,
     h('span', { class: 'small' }, mpText('由管理員在「裝置管理 → 註冊新裝置」產生。'))), MeshportEnrollment.bind(f, err));
+  const recoveryPassword=h('input',{class:'input',type:'password',autocomplete:'current-password'})
+  const recoveryField=h('label',{class:'field',hidden:true},mpText('密鑰密碼'),recoveryPassword)
+  const restoring=()=>method==='enroll'&&f.enroll.value.trim().startsWith('mprestore1.')
+  function updateMethod(){
+    const restore=restoring()
+    recoveryField.hidden=!restore
+    f.server.closest('label').hidden=f.name.closest('label').hidden=restore
+    if(!restore)recoveryPassword.value=''
+    submit.textContent=restore?extra('restore'):mpText('註冊這台裝置')
+  }
+  f.enroll.addEventListener('input',updateMethod)
   const userBox = h('div', { hidden: true, style: 'display:grid;gap:12px' },
     h('label', { class: 'field' }, h('span', null, mpText('帳號')), f.user),
     h('label', { class: 'field' }, h('span', null, mpText('密碼')), f.pass),
@@ -371,25 +382,27 @@ function renderSetup() {
     method = m;
     for (const b of seg.children) b.classList.toggle('on', b === e.currentTarget);
     enrollBox.hidden = m !== 'enroll';
-    userBox.hidden = m !== 'user';
+    userBox.hidden = m !== 'user'; updateMethod()
   }
   const submit = h('button', { class: 'btn primary', type: 'submit' }, mpText('註冊這台裝置'));
   const form = h('form', { class: 'setup-card', onsubmit: async (e) => {
     e.preventDefault();
     err.textContent = '';
     submit.disabled = true;
-    submit.textContent = mpText('註冊中…');
+    submit.textContent = restoring()?'…':mpText('註冊中…');
     const body = { server: f.server.value, name: f.name.value };
     if (method === 'enroll') body.enroll_token = f.enroll.value.trim();
     else Object.assign(body, { username: f.user.value, password: f.pass.value, totp: f.totp.value });
     try {
-      S.state = await api('POST', '/local/setup', body);
+      if(restoring()){
+        S.state=await api('POST','/local/keys/restore',{code:body.enroll_token,password:recoveryPassword.value})
+      }else S.state = await api('POST', '/local/setup', body);
       if (S.state.status === 'pending') renderSetup(); else showApp();
     } catch (ex) {
-      err.textContent = ex.message;
+      err.textContent = ex.message==='invalid recovery code or password'?extra('wrong'):ex.message;
     } finally {
-      submit.disabled = false;
-      submit.textContent = mpText('註冊這台裝置');
+      recoveryPassword.value='';submit.disabled = false;
+      updateMethod();
     }
   } },
   h('h1', null, h('img', { src: 'icon.svg', alt: '' }), mpText('連線到 Meshport')),
@@ -397,7 +410,7 @@ function renderSetup() {
   h('p', { class: 'muted', style: 'margin:0' }, mpText('這台裝置會自動建立安全連線，使用註冊碼或二維碼即可加入。')),
   h('label', { class: 'field' }, h('span', null, mpText('伺服器位址')), f.server),
   h('label', { class: 'field' }, h('span', null, mpText('裝置名稱')), f.name),
-  seg, enrollBox, userBox, err, submit);
+  seg, enrollBox, userBox, recoveryField, err, submit, h('span',{class:'muted small'},extra('recoveryHint')),updateControls());
   s.replaceChildren(form);
 }
 
@@ -1077,6 +1090,7 @@ function renderSettings() {
     h('div', { class: 'page-head' }, h('h1', null, mpText('設定'))),
     h('div', { class: 'card row' }, h('span', { class: 'grow' }, mpText('語言 / Language')), mpLanguagePicker()),
     h('div',{class:'card row'},h('b',{class:'grow'},appearance.text('配色与背景')),appearanceButton()),
+    h('div',{class:'card'},updateControls()),
     h('div', { class: 'card' }, h('h2', null, mpText('連線')),
       h('dl', { class: 'kv' },
         h('dt', null, mpText('狀態')), h('dd', null, h('span', { class: 'pill' }, h('i', { class: 'dot ' + cls }), label), st.error ? h('div', { class: 'small err' }, st.error) : null),
@@ -1102,6 +1116,7 @@ function renderSettings() {
       h('div', { class: 'row', style: 'padding:8px 0' }, h('div', { class: 'grow' }, mpText('外觀')),
         h('select', { class: 'input', style: 'width:auto', onchange: async (e) => { if(await save({ theme: e.target.value })) await appearance.resetPalette(); } },
           [['system', mpText('跟隨系統')], ['light', mpText('淺色')], ['dark', mpText('深色')]].map(([v, t]) => h('option', { value: v, selected: (s.theme || 'system') === v }, t))))),
+    h('div',{class:'card'},h('h2',null,extra('backup')),h('p',{class:'small muted'},extra('backupHint')),h('button',{class:'btn',onclick:()=>openKeyView(true)},extra('backup'))),
     h('div', { class: 'card' }, h('h2', null, mpText('安全')),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: async () => { if (confirm(mpText('產生新的身分金鑰並向伺服器輪替？'))) { const r = await guard(() => api('POST', '/local/rotate-key'), mpText('金鑰已輪替')); if (r) { S.state = r; render(); } } } }, mpText('輪替身分金鑰')),

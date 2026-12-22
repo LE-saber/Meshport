@@ -3,42 +3,29 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Release signing comes from environment variables (GitHub Actions secrets).
-// Without them the release APK is signed with the debug key, which differs
-// per machine, so installed apps cannot be upgraded across builds.
-val keystorePath: String? = System.getenv("ANDROID_KEYSTORE")
+// A release must use the personal signing host. Never substitute a CI runner key.
+if (System.getenv("GITHUB_REF_TYPE") == "tag") {
+    error("Build a draft with workflow_dispatch and sign it before publication.")
+}
 
 android {
     namespace = "io.meshport.app"
     compileSdk = 35
 
     defaultConfig {
-        // Test builds install alongside the regular client, even with temporary signing keys.
-        val astra = System.getenv("VERSION_NAME")?.contains("-astra.") == true
-        applicationId = if (astra) "io.meshport.app.astra" else "io.meshport.app"
-        manifestPlaceholders["clientLabel"] = if (astra) "Meshport Astra" else "@string/app_name"
+        // One stable ID across test and release builds.
+        applicationId = "io.meshport.app.astra"
+        manifestPlaceholders["clientLabel"] = "Meshport Astra"
         minSdk = 24
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
     }
 
-    signingConfigs {
-        create("release") {
-            if (keystorePath != null && file(keystorePath).exists()) {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (keystorePath != null && file(keystorePath).exists())
-                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = null
         }
     }
 

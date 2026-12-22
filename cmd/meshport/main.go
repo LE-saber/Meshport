@@ -70,6 +70,8 @@ func main() {
 	switch cmd {
 	case "", "run":
 		err = run(args)
+	case "install":
+		err = installClient(args)
 	case "setup":
 		err = setup(args)
 	case "status":
@@ -97,6 +99,7 @@ usage:
   meshport setup --server URL (--enroll CODE | --user NAME --password PW [--totp CODE]) [--name NAME]
   meshport status
   meshport open
+  meshport install  (Windows only)
   meshport version
 `)
 }

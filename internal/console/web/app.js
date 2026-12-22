@@ -1129,6 +1129,15 @@
           links, noLinks: links.length === 0, isPending: k === 'pending', online: k === 'online' && canOp, canToggle: k !== 'pending' && k !== 'banned',
           approve: () => approveDev(dd), reject: () => rejectDev(dd), edit: () => deviceEditForm(dd), command: () => commandForm(dd),
           toggle: () => toggleDev(dd).then(() => loadDevice(dd.id)), toggleLabel: k === 'disabled' ? s.enable : s.disable, toggleIcon: k === 'disabled' ? I.play : I.ban,
+          canRecover:isAdmin() && dd.status==='active',
+          recoveryLabel:({zh:'復原碼',zhCN:'恢复码',ja:'復元コード',en:'Recovery code'})[ST.lang],
+          recover:async()=>{
+            try{
+              const r=await api('GET','/admin/devices/'+encodeURIComponent(dd.id)+'/recovery');
+              const label=({zh:'在新裝置掃碼並輸入密鑰密碼。請勿分享。',zhCN:'在新设备扫码并输入密钥密码。请勿分享。',ja:'新しい端末で読み取り、鍵のパスワードを入力してください。',en:'Scan on the new device and enter the key password. Keep this code private.'})[ST.lang];
+              openForm({title:dd.name,desc:label,noCancel:true,saveLabel:s.close,fields:[{type:'image',label:dd.name,value:r.qr_png,full:true},{type:'info',label:dd.name,value:r.code,copy:true,full:true}]})
+            }catch(e){flash(({zh:'找不到備份，請先在原裝置設定中備份。',zhCN:'未找到备份，请先在原设备设置中备份。',ja:'バックアップを確認してください。',en:'Check that this device has a key backup.'})[ST.lang])}
+          },
           rotate: () => act(() => api('POST', '/admin/devices/' + dd.id + '/rotate-key', {}), F(s.tRotateReq, { name: dd.name }), () => loadDevice(dd.id)),
           banLabel: k === 'banned' ? s.unban : s.banDevice, banIcon: k === 'banned' ? I.play : I.ban,
           ban: () => (k === 'banned'

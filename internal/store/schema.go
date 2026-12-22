@@ -362,4 +362,8 @@ CREATE TABLE settings (
 );
 `,
 	`ALTER TABLE enroll_tokens ADD COLUMN tls_required INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE devices ADD COLUMN encrypted_backup TEXT NOT NULL DEFAULT '';
+CREATE TRIGGER invalidate_key_backup AFTER UPDATE OF pubkey,box_pubkey ON devices
+WHEN NEW.pubkey IS NOT OLD.pubkey OR NEW.box_pubkey IS NOT OLD.box_pubkey
+BEGIN UPDATE devices SET encrypted_backup='' WHERE id=NEW.id; END;`,
 }

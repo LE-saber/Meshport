@@ -1,10 +1,13 @@
 Meshport for Windows
 ====================
 
-1. Unzip this folder anywhere (for example %LOCALAPPDATA%\Programs\Meshport).
-2. Run meshport.exe. The app opens in a Microsoft Edge app window and puts an
-   icon in the notification area (system tray).
-3. Enter the server address and the enrollment code from your administrator.
+1. Extract the ZIP and run Install-Meshport.cmd to install or update.
+   This closes the current tray client. Finish active transfers first.
+2. The installed application is %LOCALAPPDATA%\Programs\Meshport\meshport.exe.
+   Future updates use this same location and keep the last binary as .previous.
+3. The existing device profile is reused. Do not reset or remove registration.
+   Portable mode is still available by running meshport.exe directly.
+   For a custom profile, keep using the same MESHPORT_DATA directory.
 
 Data (identity keys, history, logs): %APPDATA%\Meshport
 Received files: %USERPROFILE%\Downloads\Meshport (changeable in Settings)

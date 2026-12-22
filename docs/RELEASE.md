@@ -29,17 +29,16 @@ The Android `anet` dependency uses Go internal symbols. Go 1.23+ needs `-ldflags
 
 ## Android signing
 
-Configure these repository **Settings → Secrets and variables → Actions** secrets:
+Use the manual Release workflow. The unsigned Android assets are intermediate files. Keep the application ID `io.meshport.app.astra` and increase VERSION_CODE for each build. Keep the permanent PKCS12 signing key and its unlock file on the private signing host, outside the repository and Actions. Never publish temporary runner signatures.
 
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Without them, the workflow may sign builds using a temporary debug key, so the resulting APK may not upgrade an earlier installation. Preserve the production signing key securely and never commit it or its passwords.
+Verify the draft commit and checksums. Transfer only the unsigned APKs to a private directory on the signing host, then run `bash scripts/sign-android.sh KEY_DIRECTORY APK_DIRECTORY`. Verify the signing certificate against the original release certificate, replace unsigned files with signed APKs in the draft and regenerate SHA256SUMS.txt for all distributed files. Back up the signing directory separately under administrator control. Loss of that key prevents future in-place updates.
 
 ## Publishing
 
-Publish a verified draft only after CI, desktop/Android device checks, and NAT/TURN testing pass. Alternatively, a `v<version>` tag triggers the workflow and a public release directly.
+Publish verified drafts only. The client's manual update check lists public releases and prereleases, never drafts. Windows users extract the ZIP and run Install-Meshport.cmd to replace the per-user binary. Android users confirm the downloaded update in the OS installer. An old temporary signature cannot be converted by an upgrade. Do not uninstall an old client until you have a usable recovery method.
 
-The management console is embedded from `internal/console/web`. `make console` runs syntax and frontend tests; production upgrades also require checking console authentication, APIs, and WebSocket connections on the target host. Set an old external `web_dir` to empty when switching to the embedded console. SSH helper scripts are packaged under `deploy/access`.
+## Device recovery
+
+Choose encrypted key backup from the registered client's settings. Use a unique, strong key password. The client encrypts the device identity seed, box key, device ID and pinned origin with Argon2id and XChaCha20-Poly1305. The server stores only this encrypted backup in addition to its ordinary device records. No chat history or files are included. An administrator can display its sensitive recovery code from the device drawer on the SSH-only console. Quit the old device first. Scan or paste that code in the unregistered client and supply the password locally. Recovery proves possession against the pinned server and verifies the box key before writing changes. It does not revoke another copy of the same keys. After key rotation create a new backup. Anyone with the recovery code can attempt offline password guesses. Treat all copies as confidential.
+
+The console is embedded from internal/console/web and remains loopback-only. SSH helper scripts are packaged under deploy/access.

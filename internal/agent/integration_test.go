@@ -348,3 +348,40 @@ func TestEmbeddedFRPC(t *testing.T) {
 	}
 	waitFor(t, "mapping restarted", 30*time.Second, func() bool { return roundTrip() == "echo:ping\n" })
 }
+
+func TestRestoreFromAdminQR(t *testing.T) {
+	url, admin := testServer(t, true)
+	a := startAgent(t, url, "before recovery", enroll(t, admin, "member"))
+	const pw = "test only local recovery password"
+	for _, path := range []string{"password", "backup"} {
+		w := keyRequest(a, "POST", "/local/keys/"+path, map[string]string{"password": pw, "confirmation": pw}, true)
+		if w.Code != 200 {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+	}
+	st := a.st.get()
+	a.Stop()
+	var qr struct{ Code string }
+	if err := admin.Do(context.Background(), "GET", "/api/v1/admin/devices/"+st.DeviceID+"/recovery", nil, &qr); err != nil {
+		t.Fatal(err)
+	}
+	opts := a.opt
+	opts.DataDir = t.TempDir()
+	b, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Stop)
+	w := keyRequest(b, "POST", "/local/keys/restore", map[string]string{"password": pw, "code": qr.Code}, true)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	waitFor(t, "restored agent online", 10*time.Second, func() bool { return b.Status() == "online" })
+	result := b.st.get()
+	if result.DeviceID != st.DeviceID || result.Identity != st.Identity || result.BoxKey != st.BoxKey || result.ServerPin != st.ServerPin || len(b.msgs.summaries()) != 0 {
+		t.Fatal("recovery state mismatch")
+	}
+}
