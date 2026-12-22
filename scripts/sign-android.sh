@@ -12,7 +12,7 @@ for src in "$apkdir"/*-unsigned.apk; do
   name=$(basename "$src" -unsigned.apk)
   name=${name%-release}
   dest="$apkdir/signed/$name.apk"
-  apksigner sign --ks "$keydir/release.p12" --ks-type PKCS12 --ks-key-alias meshport --ks-pass "file:$keydir/password" --key-pass "file:$keydir/password" --out "$dest" "$src"
+  apksigner sign --ks "$keydir/release.p12" --ks-type PKCS12 --ks-key-alias meshport --ks-pass "file:$keydir/password" --out "$dest" "$src"
   result=$(apksigner verify --print-certs "$dest")
   grep -Fq "Signer #1 certificate SHA-256 digest: $expected" <<<"$result"
   sha256sum "$dest"
