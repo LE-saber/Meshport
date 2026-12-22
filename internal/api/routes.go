@@ -82,6 +82,7 @@ func (s *Server) registerRoutes() {
 	A("POST", ad+"/devices/{id}/enable", AuthOperator, "devices", "Re-enable a disabled device", s.hEnableDevice)
 	A("POST", ad+"/devices/{id}/ban", AuthOperator, "security", "Ban a device", s.hBanDevice, "{reason?}")
 	A("POST", ad+"/devices/{id}/unban", AuthOperator, "security", "Lift a ban", s.hUnbanDevice)
+	A("POST", ad+"/devices/{id}/migration", AuthAdmin, "security", "Create a single-use Android migration invitation", s.hMigration)
 	A("GET", ad+"/devices/{id}/recovery", AuthAdmin, "security", "Read encrypted recovery QR", s.hRecoveryQR)
 	A("POST", ad+"/devices/{id}/rotate-key", AuthOperator, "security", "Require the device to rotate its key", s.hRequireKeyRotation)
 	A("POST", ad+"/devices/{id}/command", AuthOperator, "devices", "Send a remote-management command and wait for the result", s.hDeviceCommand, "{name, args?, timeout_s?}")

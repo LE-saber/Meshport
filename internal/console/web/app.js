@@ -1129,6 +1129,21 @@
           links, noLinks: links.length === 0, isPending: k === 'pending', online: k === 'online' && canOp, canToggle: k !== 'pending' && k !== 'banned',
           approve: () => approveDev(dd), reject: () => rejectDev(dd), edit: () => deviceEditForm(dd), command: () => commandForm(dd),
           toggle: () => toggleDev(dd).then(() => loadDevice(dd.id)), toggleLabel: k === 'disabled' ? s.enable : s.disable, toggleIcon: k === 'disabled' ? I.play : I.ban,
+          canMigrate:isAdmin() && dd.status==='active' && /^Android/i.test(dd.os||'') && D.status && D.status.enrollment_secure,
+          migrationLabel:({zh:'遷移舊版',zhCN:'迁移旧版',ja:'旧版から移行',en:'Migrate legacy app'})[ST.lang],
+          migrate:()=>{
+            const title=dd.name+' · '+dd.did;
+            const desc=({zh:'先關閉舊程式。新裝置使用此碼後舊金鑰失效，保留裝置編號與權限，不轉移聊天。已有備份請用復原碼。',zhCN:'先退出旧客户端。新设备使用此码后旧密钥失效，保留设备编号和权限，不迁移聊天。已有备份请用恢复码。',ja:'旧アプリを終了してください。コード使用後に旧鍵は無効になります。ID と権限は維持されますが、履歴は移行されません。バックアップがあれば復元コードを使ってください。',en:'Quit the old client. Redeeming replaces its keys and preserves ID and access, without chat history. Use recovery instead if backed up.'})[ST.lang];
+            openForm({title,desc,saveLabel:s.create,values:{password:'',totp:''},fields:[
+              {k:'password',type:'password',label:s.password,ac:'current-password',full:true},
+              {k:'totp',label:'TOTP · MFA',ac:'one-time-code',full:true}
+            ],onSave:async v=>{
+              const r=await api('POST','/admin/devices/'+encodeURIComponent(dd.id)+'/migration',{did:dd.did,password:v.password,totp:v.totp});
+              const hint=({zh:'10 分鐘內有效，限用一次。請在新 Android 客戶端掃碼。',zhCN:'10 分钟内有效，仅限一次。用新 Android 客户端扫码，请勿分享。',ja:'新しい Android 端末で読み取ってください。10 分間、1 回限り。',en:'Scan in the new Android client. Single use, expires in 10 minutes. Keep private.'})[ST.lang];
+              setTimeout(()=>openForm({title,desc:hint,noCancel:true,saveLabel:s.close,fields:[{type:'image',label:title,value:r.qr_png,full:true},{type:'info',label:s.enrollCode,value:r.code,copy:true,full:true}]}),0);
+              return true;
+            }});
+          },
           canRecover:isAdmin() && dd.status==='active',
           recoveryLabel:({zh:'復原碼',zhCN:'恢复码',ja:'復元コード',en:'Recovery code'})[ST.lang],
           recover:async()=>{

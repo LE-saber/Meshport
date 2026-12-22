@@ -366,4 +366,11 @@ CREATE TABLE settings (
 CREATE TRIGGER invalidate_key_backup AFTER UPDATE OF pubkey,box_pubkey ON devices
 WHEN NEW.pubkey IS NOT OLD.pubkey OR NEW.box_pubkey IS NOT OLD.box_pubkey
 BEGIN UPDATE devices SET encrypted_backup='' WHERE id=NEW.id; END;`,
+	`CREATE TABLE device_moves (
+ device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+ token_hash TEXT NOT NULL UNIQUE,
+ expires_at INTEGER NOT NULL
+);
+CREATE TRIGGER invalidate_move AFTER UPDATE OF pubkey,box_pubkey,status,encrypted_backup,level,user_id,group_id ON devices
+BEGIN DELETE FROM device_moves WHERE device_id=NEW.id; END;`,
 }

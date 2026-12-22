@@ -287,6 +287,8 @@ func (s *Server) hRegister(c *Ctx) error {
 	}
 	method := ""
 	switch {
+	case strings.HasPrefix(req.EnrollToken, "mpe_move_"):
+		return s.consumeMigration(c, d, req.EnrollToken)
 	case req.EnrollToken != "":
 		method = "enroll token"
 		h := auth.HashToken(req.EnrollToken)
@@ -423,9 +425,13 @@ func (s *Server) hDeviceLogin(c *Ctx) error {
 	tok, h := auth.NewToken("mpd")
 	hours := s.db.Settings().DeviceTokenHours
 	expAt := time.Now().Add(time.Duration(hours) * time.Hour)
-	if _, err := s.db.Exec(`INSERT INTO device_tokens (id, device_id, token_hash, ip, created_at, expires_at) VALUES (?,?,?,?,?,?)`,
-		store.NewID("dt"), d.ID, h, c.IP, store.Now(), expAt.Unix()); err != nil {
+	res, err := s.db.Exec(`INSERT INTO device_tokens (id, device_id, token_hash, ip, created_at, expires_at) SELECT ?,id,?,?,?,? FROM devices WHERE id=? AND pubkey=? AND status='active'`,
+		store.NewID("dt"), h, c.IP, store.Now(), expAt.Unix(), d.ID, d.PubKey)
+	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return forbidden("device changed during login")
 	}
 	_, _ = s.db.Exec(`DELETE FROM device_tokens WHERE device_id=? AND expires_at < ?`, d.ID, time.Now().Unix())
 	_, _ = s.db.Exec(`UPDATE devices SET last_ip=? WHERE id=?`, c.IP, d.ID)

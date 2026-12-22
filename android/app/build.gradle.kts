@@ -14,8 +14,7 @@ android {
 
     defaultConfig {
         // One stable ID across test and release builds.
-        applicationId = "io.meshport.app.astra"
-        manifestPlaceholders["clientLabel"] = "Meshport Astra"
+        applicationId = "io.meshport.app"
         minSdk = 24
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()

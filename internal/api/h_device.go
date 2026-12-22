@@ -97,9 +97,12 @@ func (s *Server) hRotateKey(c *Ctx) error {
 	if s.db.Count(`SELECT COUNT(*) FROM devices WHERE pubkey=?`, req.NewPubKey) > 0 {
 		return conflict("key already in use")
 	}
-	_, err = s.db.Exec(`UPDATE devices SET pubkey=?, fingerprint=?, key_created_at=?, key_rotate_required=0 WHERE id=?`, req.NewPubKey, auth.Fingerprint(newPub), store.Now(), d.ID)
+	res, err := s.db.Exec(`UPDATE devices SET pubkey=?, fingerprint=?, key_created_at=?, key_rotate_required=0 WHERE id=? AND pubkey=?`, req.NewPubKey, auth.Fingerprint(newPub), store.Now(), d.ID, d.PubKey)
 	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return conflict("device key changed")
 	}
 	c.Audit("device.key_rotated", "device", d.ID, map[string]string{"fingerprint": auth.Fingerprint(newPub)})
 	s.resolveAlerts("keyrotate:" + d.ID)
