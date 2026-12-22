@@ -87,7 +87,13 @@ func browserCandidates() []string {
 func openWindow(url, profile string) error {
 	for _, p := range browserCandidates() {
 		if _, err := os.Stat(p); err == nil {
-			return exec.Command(p, "--app="+url, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--window-size=1100,760").Start()
+			cmd := exec.Command(p, "--app="+url, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--window-size=1180,760", "--disable-background-mode")
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			appProcesses.Store(uint32(cmd.Process.Pid), true)
+			go func() { _ = cmd.Wait(); appProcesses.Delete(uint32(cmd.Process.Pid)) }()
+			return nil
 		}
 	}
 	return hidden(exec.Command("rundll32", "url.dll,FileProtocolHandler", url)).Start()

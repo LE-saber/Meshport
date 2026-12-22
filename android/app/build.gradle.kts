@@ -13,7 +13,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.meshport.app"
+        // Test builds install alongside the regular client, even with temporary signing keys.
+        val astra = System.getenv("VERSION_NAME")?.contains("-astra.") == true
+        applicationId = if (astra) "io.meshport.app.astra" else "io.meshport.app"
+        manifestPlaceholders["clientLabel"] = if (astra) "Meshport Astra" else "@string/app_name"
         minSdk = 24
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()

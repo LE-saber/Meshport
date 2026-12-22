@@ -48,10 +48,11 @@ type Options struct {
 
 // Agent is one running client instance.
 type Agent struct {
-	keyAccess keyAccess
-	opt       Options
-	log       *slog.Logger
-	logs      *logRing
+	appearanceMu sync.Mutex
+	keyAccess    keyAccess
+	opt          Options
+	log          *slog.Logger
+	logs         *logRing
 
 	st    *stateStore
 	msgs  *messageStore
@@ -251,6 +252,7 @@ type StateView struct {
 	Device         DeviceRef `json:"device"`
 	Settings       Settings  `json:"settings"`
 	Version        string    `json:"version"`
+	OS             string    `json:"os"`
 	Platform       string    `json:"platform"`
 	Caps           []string  `json:"caps"`
 	Unread         int       `json:"unread"`
@@ -274,6 +276,7 @@ func (a *Agent) stateView() StateView {
 	v.KeyPasswordSet = s.KeyViewPasswordHash != ""
 	v.Settings = s.Settings
 	v.Version = a.opt.Version
+	v.OS = a.opt.OS
 	v.Platform = a.opt.Platform
 	v.Unread = a.msgs.unreadTotal()
 	if a.opt.Hooks.SetAutostart != nil {

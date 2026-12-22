@@ -153,13 +153,14 @@ func run(args []string) error {
 		SetAutostart: setAutostart,
 		OpenPath:     openPath,
 	}
-	hooks.OpenUI = func() {
+	openView := func(fragment string) {
 		if a != nil {
-			if err := openWindow(a.LoginURL(), filepath.Join(c.data, "webview")); err != nil {
+			if err := openWindow(a.LoginURL()+fragment, filepath.Join(c.data, "webview")); err != nil {
 				fmt.Fprintln(os.Stderr, "open window:", err)
 			}
 		}
 	}
+	hooks.OpenUI = func() { openView("") }
 	if *headless {
 		hooks = agent.Hooks{OpenPath: nil}
 	}
@@ -190,7 +191,8 @@ func run(args []string) error {
 		a.Stop()
 		return nil
 	}
-	runTray(a, hooks.OpenUI) // blocks until Quit
+	runTray(a, hooks.OpenUI, func() { openView("#settings") })
+	closeAppWindows(a)
 	a.Stop()
 	return nil
 }

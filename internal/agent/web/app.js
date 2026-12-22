@@ -25,6 +25,7 @@ function h(tag, attrs, ...kids) {
 }
 const $ = (s, r = document) => r.querySelector(s);
 const ICON = {
+  check: 'M4 12l5 5L20 6',
   send: 'M4 12l16-8-6 16-2-7z',
   clip: 'M8 12l6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l7-7',
   back: 'M15 5l-7 7 7 7',
@@ -154,6 +155,13 @@ function connectEvents() {
 
 function onEvent(type, d) {
   switch (type) {
+    case 'window-close':
+      es?.close();
+      closeKeyView();
+      window.close();
+      document.body.replaceChildren(h('div',{class:'boot'},appearance.text('连接已关闭')));
+      return;
+    case 'appearance': appearance.load(); return;
     case 'state': {
       const prev = S.state && S.state.status;
       S.state = d;
@@ -162,7 +170,7 @@ function onEvent(type, d) {
       if ($('#app').hidden) { showApp(); return; }
       if (prev !== d.status && d.status === 'online') loadPeers();
       renderStatus();
-      if (S.view === 'settings') render();
+      if (S.view === 'settings' || (S.view === 'devices' && prev !== d.status)) render();
       break;
     }
     case 'peers':
@@ -270,6 +278,7 @@ async function boot() {
     try { localStorage.setItem('meshport.language', S.state.settings.language); location.reload(); return; } catch (_) { }
   }
   mpApplyLanguage();
+  await appearance.load();
   connectEvents();
   if (S.state.status === 'setup' || S.state.status === 'pending' || (S.state.status === 'disabled' && !S.state.device.id)) renderSetup();
   else showApp();
@@ -281,7 +290,7 @@ function showApp() {
   $('#app').hidden = false;
   for (const b of document.querySelectorAll('.navbtn')) b.onclick = () => go(b.dataset.view);
   const hash = location.hash.slice(1);
-  go(['chat', 'files', 'frp', 'devices', 'settings'].includes(hash) ? hash : 'chat');
+  go(['chat', 'files', 'frp', 'devices', 'settings'].includes(hash) ? hash : 'devices');
   loadPeers();
   api('GET', '/local/transfers').then((r) => { for (const t of r.items) S.xfers.set(t.id, t); }).catch(() => {});
   renderStatus();
@@ -315,7 +324,7 @@ function renderStatus() {
   $('#statusPill').replaceChildren(
     h('div', { class: 'pill', title: st.error || '' }, h('i', { class: 'dot ' + cls }), label),
     h('div', { class: 'small muted', style: 'margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (st.device && st.device.name) || ''),
-    st.error ? h('div', { class: 'small err', style: 'margin-top:2px' }, st.error) : null,
+    st.error ? h('div', { class: 'small err', style: 'margin-top:2px' }, st.error) : '',
   );
 }
 
@@ -384,7 +393,7 @@ function renderSetup() {
     }
   } },
   h('h1', null, h('img', { src: 'icon.svg', alt: '' }), mpText('連線到 Meshport')),
-  mpLanguagePicker(),
+  h('div',{class:'row'},mpLanguagePicker(),appearanceButton()),
   h('p', { class: 'muted', style: 'margin:0' }, mpText('這台裝置會自動建立安全連線，使用註冊碼或二維碼即可加入。')),
   h('label', { class: 'field' }, h('span', null, mpText('伺服器位址')), f.server),
   h('label', { class: 'field' }, h('span', null, mpText('裝置名稱')), f.name),
@@ -510,7 +519,7 @@ function renderThread() {
     return;
   }
   const head = h('header', { class: 'thread-head' });
-  const note = h('div', { class: 'mode-note' });
+  const note = h('details', { class: 'mode-note', open: window.innerWidth>760 });
   const msgs = h('div', { class: 'msgs' });
   const ta = h('textarea', { class: 'input', rows: 1, placeholder: mpText('輸入訊息，Enter 傳送，Shift+Enter 換行') });
   const fileIn = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { uploadFiles(p.id, e.target.files); e.target.value = ''; } });
@@ -557,9 +566,9 @@ function renderThreadHead() {
     avatar(p),
     h('div', { class: 'thread-title' }, h('b', null, p.name), h('div', { class: 'thread-sub' }, linkText(p))),
     p.online && mode !== 'relay' && !(p.link && p.link.state === 'up')
-      ? h('button', { class: 'btn sm hide-sm', onclick: () => guard(() => api('POST', '/local/peers/' + encodeURIComponent(p.id) + '/connect')) }, icon('link'), mpText('建立直連')) : null,
+      ? h('button', { class: 'btn sm hide-sm', onclick: () => guard(() => api('POST', '/local/peers/' + encodeURIComponent(p.id) + '/connect')) }, icon('link'), mpText('建立直連')) : '',
     sel);
-  chatEls.note.textContent = MODE_LABEL[mode] + '：' + MODE_DESC[mode];
+  chatEls.note.replaceChildren(h('summary',null,MODE_LABEL[mode]),h('div',null,MODE_DESC[mode]));
 }
 
 function renderMessages(scroll) {
@@ -793,35 +802,237 @@ async function openMappingForm(edit) {
 }
 
 // ---------- devices ----------
+
+function appearanceButton() {
+  return h('button', { class: 'btn', type: 'button', onclick: appearance.open }, appearance.text('外观'));
+}
+
+// Allowlisted, local paths only. The reported OS is never inserted as markup.
+function systemIcon(os) {
+  const platform = /android/i.test(os)
+    ? 'android'
+    : /ios|ipad|macos|mac os|darwin|iphone|apple/i.test(os)
+      ? 'apple'
+      : /windows|^win(32|64|11|10)?\b/i.test(os)
+        ? 'windows'
+        : /linux|ubuntu|debian|fedora|arch |centos/i.test(os)
+          ? 'linux'
+          : 'device';
+  const paths = {
+    windows: 'M2 2h9.2v9.2H2zM12.8 2H22v9.2h-9.2zM2 12.8h9.2V22H2zM12.8 12.8H22V22h-9.2z',
+    android:
+      'M1 18c.25-3.7 2.15-6.85 5.3-8.7L4.1 5.5a.56.56 0 1 1 .98-.56l2.22 3.85a11.6 11.6 0 0 1 9.4 0l2.22-3.85a.56.56 0 1 1 .98.56l-2.2 3.8c3.15 1.85 5.05 5 5.3 8.7ZM7.1 12.65a1.05 1.05 0 1 0 0 2.1 1.05 1.05 0 1 0 0-2.1m9.8 0a1.05 1.05 0 1 0 0 2.1 1.05 1.05 0 1 0 0-2.1',
+    apple:
+      'M16.9 1c.2 2.5-1.95 5.06-4.68 5.04C12.02 3.63 14.18 1.28 16.9 1ZM20.55 8.35c-4.12 2.3-3.5 7.3.84 9.05-1.32 3.22-3.34 5.67-5.1 5.5-1.23-.13-2.14-1-3.87-1-1.8 0-2.72.98-4.06 1-2.5.05-6.01-5.46-6.01-10.28 0-3.98 2.71-6.54 5.99-6.54 1.55 0 2.87.99 3.99.99 1.06 0 2.71-1.1 4.47-1.02 1.65.08 2.96.8 3.75 2.3Z',
+    linux:
+      'M12 1c-4 0-4.5 3-4.5 6S3 14 4 18l-2 3 7 1 3-1 3 1 7-1-2-3c1-4-3.5-8-3.5-11S16 1 12 1ZM8 16c0-3 2-6 4-6s4 3 4 6-2 4-4 4-4-1-4-4Zm1-9 3-2 3 2-3 2Z',
+    device: 'M2 3h20v15h-9v2h5v2H6v-2h5v-2H2Zm2 2v11h16V5Z',
+  };
+  const svg = icon('file');
+  svg.setAttribute('class', 'system-icon ' + platform);
+  svg.setAttribute('aria-hidden', 'true');
+  const path = svg.firstChild;
+  path.setAttribute('d', paths[platform]);
+  path.setAttribute('fill-rule', 'evenodd');
+  return svg;
+}
+let deviceQuery = '';
 function renderDevices() {
-  const me = S.state.device;
+  const me = S.state.device,
+    os = S.state.os || S.state.platform;
   const grants = h('div', null, h('div', { class: 'muted' }, mpText('載入中…')));
-  const peers = [...S.peers.values()].sort((a, b) => (a.online === b.online ? a.name.localeCompare(b.name) : a.online ? -1 : 1));
-  const isAdmin = me.level === 'admin';
-  const rows = peers.map((p) => h('div', { class: 'list-item' },
-    avatar(p),
-    h('div', { class: 'grow' },
-      h('div', { class: 'row', style: 'gap:6px' }, h('b', null, p.name), h('span', { class: 'tag' }, p.level), p.group ? h('span', { class: 'tag' }, p.group) : null),
-      h('div', { class: 'small muted' }, [p.did, p.os, p.user ? mpText('使用者 ') + p.user : '', p.online ? mpText('線上') : fmtAgo(p.last_seen_at), p.lan_ip ? 'LAN ' + p.lan_ip : ''].filter(Boolean).join(' · '))),
-    h('div', { class: 'row', style: 'flex-wrap:nowrap' },
-      h('button', { class: 'btn sm', onclick: () => { go('chat'); openPeer(p.id); } }, mpText('傳訊')),
-      isAdmin ? h('button', { class: 'btn sm', onclick: () => grantForm(p) }, mpText('申請等級')) : null)));
-  const page = h('div', { class: 'page' },
-    h('div', { class: 'page-head' }, h('h1', null, mpText('裝置')), h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => loadPeers(true) }, icon('refresh'), mpText('重新整理'))),
-    h('div', { class: 'card' }, h('h2', null, mpText('這台裝置')), h('dl', { class: 'kv' },
-      h('dt', null, mpText('名稱')), h('dd', null, me.name), h('dt', null, mpText('裝置 ID')), h('dd', { class: 'mono' }, me.id + (me.did ? '（' + me.did + '）' : '')),
-      h('dt', null, mpText('等級')), h('dd', null, h('span', { class: 'tag accent' }, me.level || '—'), isAdmin ? h('span', { class: 'small muted' }, mpText('  可替其他裝置申請等級（需管理員審批）')) : null)),
-      h('button', {class:'btn', type:'button', onclick:openKeyView},mpText('查看自己的密鑰'))),
-    h('div', { class: 'card' }, h('h2', null, mpText('可見的裝置（') + peers.length + '）'), peers.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty' }, mpText('沒有可見的裝置'))),
-    h('div', { class: 'card' }, h('h2', null, mpText('等級申請')), grants));
-  dev('GET', 'me/grants').then((r) => {
-    if (!r.items.length) { grants.replaceChildren(h('div', { class: 'muted' }, mpText('沒有相關的申請'))); return; }
-    const tag = (s) => ({ pending: 'warn', approved: 'ok', rejected: 'bad', expired: '', revoked: 'bad' }[s] || '');
-    grants.replaceChildren(h('div', { class: 'scroll-x' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, ...[mpText('目標'), mpText('等級'), mpText('期限'), mpText('申請者'), mpText('狀態'), mpText('時間')].map((x) => h('th', null, x)))),
-      h('tbody', null, r.items.map((g) => h('tr', null, h('td', null, g.target), h('td', null, (g.prev_level ? g.prev_level + ' → ' : '') + g.level), h('td', null, g.duration),
-        h('td', null, g.requester), h('td', null, h('span', { class: 'tag ' + tag(g.status), title: g.decision_note || '' }, g.status)), h('td', { class: 'small muted' }, g.created_at ? fmtAgo(g.created_at) : '')))))));
-  }).catch((e) => grants.replaceChildren(h('div', { class: 'err small' }, e.message)));
+  const peers = [...S.peers.values()].sort((a, b) =>
+    a.online === b.online ? a.name.localeCompare(b.name) : a.online ? -1 : 1,
+  );
+  const isAdmin = me.level === 'admin',
+    t = appearance.text;
+  const [cls, label] = statusInfo();
+  const list = h('div', { class: 'list' });
+  const search = h('input', {
+    type: 'search',
+    class: 'input device-search',
+    value: deviceQuery,
+    placeholder: t('搜索设备'),
+    'aria-label': t('搜索设备'),
+  });
+  const count = h('span', { class: 'small muted' });
+  function actions(p) {
+    const file = h('input', {
+      type: 'file',
+      multiple: true,
+      hidden: true,
+      onchange: (e) => {
+        uploadFiles(p.id, e.target.files);
+        e.target.value = '';
+      },
+    });
+    return h(
+      'div',
+      { class: 'row peer-actions' },
+      file,
+      h('button', { class: 'btn sm', onclick: () => file.click() }, icon('send'), t('发送文件')),
+      h(
+        'button',
+        {
+          class: 'btn sm',
+          onclick: () => {
+            go('chat');
+            openPeer(p.id);
+          },
+        },
+        mpText('傳訊'),
+      ),
+      isAdmin ? h('button', { class: 'btn sm', onclick: () => grantForm(p) }, mpText('申請等級')) : null,
+    );
+  }
+  function filter() {
+    deviceQuery = search.value;
+    const found = peers.filter((p) =>
+      [p.name, p.os, p.did, p.group].join(' ').toLowerCase().includes(deviceQuery.trim().toLowerCase()),
+    );
+    count.textContent = String(found.length);
+    list.replaceChildren(
+      ...found.map((p) => {
+        const bar = actions(p);
+        const more = h(
+          'button',
+          {
+            class: 'icon-btn peer-more',
+            'aria-label': t('更多操作'),
+            'aria-expanded': 'false',
+            onclick: () => {
+              more.setAttribute('aria-expanded', String(bar.classList.toggle('expanded')));
+            },
+          },
+          '•••',
+        );
+        return h(
+          'div',
+          { class: 'list-item peer-row' },
+          systemIcon(p.os || p.platform || ''),
+          h(
+            'div',
+            { class: 'grow' },
+            h(
+              'div',
+              { class: 'row' },
+              h('b', null, p.name),
+              h('span', { class: 'tag' }, p.level),
+              p.group ? h('span', { class: 'tag' }, p.group) : null,
+            ),
+            h(
+              'div',
+              { class: 'small muted peer-meta' },
+              p.os,
+              h('span', { class: p.online ? 'connected' : '' }, p.online ? mpText('線上') : fmtAgo(p.last_seen_at)),
+            ),
+            h(
+              'div',
+              { class: 'small muted' },
+              [p.did, p.user, p.lan_ip ? 'LAN ' + p.lan_ip : ''].filter(Boolean).join(' · '),
+            ),
+          ),
+          more,
+          bar,
+        );
+      }),
+    );
+    if (!found.length)
+      list.append(h('div', { class: 'empty' }, deviceQuery ? t('没有匹配的设备') : mpText('沒有可見的裝置')));
+  }
+  search.oninput = filter;
+  filter();
+  const page = h(
+    'div',
+    { class: 'page devices' },
+    h(
+      'div',
+      { class: 'page-head' },
+      h('h1', { class: 'grow' }, t('我的设备')),
+      h('button', { class: 'btn primary', onclick: () => loadPeers(true) }, icon('refresh'), mpText('重新整理')),
+    ),
+    h(
+      'div',
+      { class: 'card device-hero' },
+      h(
+        'div',
+        { class: 'grow' },
+        h('span', { class: 'tag accent' }, mpText('這台裝置')),
+        h('h2', null, me.name),
+        h(
+          'div',
+          { class: 'peer-meta muted' },
+          os,
+          h('span', { class: 'pill' }, h('i', { class: 'dot ' + cls }), label),
+        ),
+        h(
+          'details',
+          { class: 'device-details' },
+          h('summary', null, t('设备详情')),
+          h('div', { class: 'mono' }, me.id, me.did ? ' · ' + me.did : ''),
+          h('div', null, mpText('等級'), ' · ', me.level || '—'),
+          isAdmin ? h('div', { class: 'small muted' }, mpText('  可替其他裝置申請等級（需管理員審批）')) : null,
+          h('button', { class: 'btn', onclick: openKeyView }, mpText('查看自己的密鑰')),
+        ),
+      ),
+      systemIcon(os),
+    ),
+    h('div', { class: 'section-title row' }, h('h2', { class: 'grow' }, t('其他设备'), ' ', count), search),
+    h('div', { class: 'card device-list' }, list),
+    h('div', { class: 'card' }, h('h2', null, mpText('等級申請')), grants),
+  );
+
+  dev('GET', 'me/grants')
+    .then((r) => {
+      if (!r.items.length) {
+        grants.replaceChildren(h('div', { class: 'muted' }, mpText('沒有相關的申請')));
+        return;
+      }
+      const tag = (s) => ({ pending: 'warn', approved: 'ok', rejected: 'bad', expired: '', revoked: 'bad' })[s] || '';
+      grants.replaceChildren(
+        h(
+          'div',
+          { class: 'scroll-x' },
+          h(
+            'table',
+            { class: 'tbl' },
+            h(
+              'thead',
+              null,
+              h(
+                'tr',
+                null,
+                ...[
+                  mpText('目標'),
+                  mpText('等級'),
+                  mpText('期限'),
+                  mpText('申請者'),
+                  mpText('狀態'),
+                  mpText('時間'),
+                ].map((x) => h('th', null, x)),
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              r.items.map((g) =>
+                h(
+                  'tr',
+                  null,
+                  h('td', null, g.target),
+                  h('td', null, (g.prev_level ? g.prev_level + ' → ' : '') + g.level),
+                  h('td', null, g.duration),
+                  h('td', null, g.requester),
+                  h('td', null, h('span', { class: 'tag ' + tag(g.status), title: g.decision_note || '' }, g.status)),
+                  h('td', { class: 'small muted' }, g.created_at ? fmtAgo(g.created_at) : ''),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    })
+    .catch((e) => grants.replaceChildren(h('div', { class: 'err small' }, e.message)));
   return page;
 }
 
@@ -865,6 +1076,7 @@ function renderSettings() {
   return h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('h1', null, mpText('設定'))),
     h('div', { class: 'card row' }, h('span', { class: 'grow' }, mpText('語言 / Language')), mpLanguagePicker()),
+    h('div',{class:'card row'},h('b',{class:'grow'},appearance.text('配色与背景')),appearanceButton()),
     h('div', { class: 'card' }, h('h2', null, mpText('連線')),
       h('dl', { class: 'kv' },
         h('dt', null, mpText('狀態')), h('dd', null, h('span', { class: 'pill' }, h('i', { class: 'dot ' + cls }), label), st.error ? h('div', { class: 'small err' }, st.error) : null),
@@ -888,7 +1100,7 @@ function renderSettings() {
       toggle('frpc', mpText('內建 frpc'), mpText('依伺服器下發的設定發布這台裝置的映射')),
       hasCap('autostart') ? toggle('autostart', st.platform === 'android' ? mpText('開機後自動啟動') : mpText('登入時自動啟動'), st.platform === 'android' ? mpText('開機後在背景保持連線') : mpText('在背景執行並顯示系統匣圖示')) : null,
       h('div', { class: 'row', style: 'padding:8px 0' }, h('div', { class: 'grow' }, mpText('外觀')),
-        h('select', { class: 'input', style: 'width:auto', onchange: (e) => save({ theme: e.target.value }) },
+        h('select', { class: 'input', style: 'width:auto', onchange: async (e) => { if(await save({ theme: e.target.value })) await appearance.resetPalette(); } },
           [['system', mpText('跟隨系統')], ['light', mpText('淺色')], ['dark', mpText('深色')]].map(([v, t]) => h('option', { value: v, selected: (s.theme || 'system') === v }, t))))),
     h('div', { class: 'card' }, h('h2', null, mpText('安全')),
       h('div', { class: 'row' },

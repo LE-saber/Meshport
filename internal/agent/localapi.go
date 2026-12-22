@@ -38,6 +38,9 @@ func (a *Agent) localHandler() http.Handler {
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'none'; object-src 'none'")
+		if r.URL.Path == "/icon.svg" {
+			w.Header().Set("Content-Type", "image/svg+xml")
+		}
 		files.ServeHTTP(w, r)
 	}))
 	mux.HandleFunc("GET /auth", func(w http.ResponseWriter, r *http.Request) {
@@ -237,6 +240,8 @@ func (a *Agent) localHandler() http.Handler {
 	h("GET /local/logs", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"lines": a.logs.tail(300)}, nil
 	})
+	h("GET /local/appearance", a.hAppearance)
+	h("PUT /local/appearance", a.hAppearance)
 	h("GET /local/events", a.hEvents)
 	for _, m := range []string{"GET", "POST", "PATCH", "DELETE"} {
 		h(m+" /local/api/{path...}", a.hProxy)
@@ -453,6 +458,8 @@ func (a *Agent) hEvents(w http.ResponseWriter, r *http.Request) (any, error) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return nil, nil
+		case <-a.ctx.Done():
 			return nil, nil
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")

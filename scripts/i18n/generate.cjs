@@ -25,6 +25,7 @@ for (const p of ['app.js', 'enrollment.js', 'keys.js']) {
     Literal(node, ancestors) {
       if (typeof node.value !== 'string' || !/[\u3400-\u9fff]/u.test(node.value)) return;
       const parent = ancestors.at(-2);
+      if (parent.type === 'CallExpression' && (parent.callee.name === 't' || parent.callee.property?.name === 'text')) return;
       strings.add(node.value);
       if (parent.type === 'CallExpression' && parent.callee.name === 'mpText') return;
       if (parent.type === 'Property' && parent.key === node) return;
@@ -38,9 +39,9 @@ let html = read('internal/agent/web/index.html');
 html = html.replace(/<span>([\u3400-\u9fff]+)<\/span>/gu, (_, text) => '<span data-i18n="' + text + '">' + text + '</span>');
 for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) strings.add(m[1]);
 write('internal/agent/web/index.html', html);
-const client = Object.fromEntries([...strings].sort().map(v => [v, convert(v)]));
+const client = Object.fromEntries([...strings].sort().map(v => [v, convert(v).replace(/设定/g,'设置').replace(/连线/g,'连接').replace(/线上/g,'在线').replace(/重新整理/g,'刷新').replace(/汇入/g,'导入').replace(/传讯/g,'发消息')]));
 write('internal/agent/web/zh-CN.js', '/* Generated UI literals; user data is not included. */\nwindow.MP_CLIENT_ZH_CN = ' + JSON.stringify(client,null,2) + ';\n');
-const android = read('android/app/src/main/res/values/strings.xml');
+const android = read('android/app/src/main/res/values-zh-rTW/strings.xml');
 fs.mkdirSync(path.join(root,'android/app/src/main/res/values-zh-rCN'), { recursive: true });
 write('android/app/src/main/res/values-zh-rCN/strings.xml', android.replace(/>([^<>]+)</g, (_, text) => '>' + convert(text) + '<'));
 console.log('Generated console and client Simplified Chinese dictionaries:', Object.keys(cn).length, strings.size);

@@ -18,51 +18,78 @@ import (
 	"meshport/internal/agent"
 )
 
-var statusLabel = map[string]string{
-	"online": "已連線", "connecting": "連線中…", "offline": "離線", "pending": "等待管理員核准",
-	"disabled": "裝置已停用", "setup": "尚未設定",
+type trayStrings struct {
+	open, settings, hide, quit string
+	labels                     map[string]string
 }
 
-func runTray(a *agent.Agent, openUI func()) {
+var trayTexts = map[string]trayStrings{
+	"en":    {"Open Meshport", "Settings", "Hide to tray", "Quit Meshport", map[string]string{"online": "Connected", "connecting": "Connecting…", "offline": "Offline", "pending": "Awaiting approval", "disabled": "Disabled", "setup": "Not set up"}},
+	"zh-CN": {"打开主窗口", "设置", "隐藏到托盘", "退出 Meshport", map[string]string{"online": "已连接", "connecting": "连接中…", "offline": "离线", "pending": "等待批准", "disabled": "已停用", "setup": "未设置"}},
+	"zh-TW": {"開啟主視窗", "設定", "隱藏到系統匣", "結束 Meshport", map[string]string{"online": "已連線", "connecting": "連線中…", "offline": "離線", "pending": "等待核准", "disabled": "已停用", "setup": "未設定"}},
+}
+
+func trayLabels(language string) trayStrings {
+	if t, ok := trayTexts[language]; ok {
+		return t
+	}
+	return trayTexts["en"]
+}
+func closeAppWindows(a *agent.Agent) {
+	a.CloseWindows()
+	closeOwnedWindows()
+	time.Sleep(150 * time.Millisecond)
+}
+func runTray(a *agent.Agent, openUI, settings func()) {
+	done := make(chan struct{})
 	systray.Run(func() {
-		systray.SetIcon(trayIcon(false))
 		systray.SetTitle("Meshport")
-		systray.SetTooltip("Meshport")
 		systray.SetOnTapped(openUI)
-		mOpen := systray.AddMenuItem("開啟 Meshport", "開啟主視窗")
-		mStatus := systray.AddMenuItem("狀態：啟動中", "")
+		t := trayLabels(a.TrayLanguage())
+		mStatus := systray.AddMenuItem(t.labels[a.Status()], "")
 		mStatus.Disable()
 		systray.AddSeparator()
-		mQuit := systray.AddMenuItem("結束", "結束 Meshport（停止傳訊與 FRP 映射）")
+		mOpen := systray.AddMenuItem(t.open, "")
+		mSettings := systray.AddMenuItem(t.settings, "")
+		mHide := systray.AddMenuItem(t.hide, "")
+		systray.AddSeparator()
+		mQuit := systray.AddMenuItem(t.quit, "")
+		hide := func() { closeAppWindows(a) }
+		setupTrayPopup(a, []func(){openUI, settings, hide, systray.Quit})
 		go func() {
+			tick := time.NewTicker(500 * time.Millisecond)
+			defer tick.Stop()
+			last := ""
 			for {
+				language, status := a.TrayLanguage(), a.Status()
+				if last != language+":"+status {
+					last = language + ":" + status
+					l := trayLabels(language)
+					mOpen.SetTitle(l.open)
+					mSettings.SetTitle(l.settings)
+					mHide.SetTitle(l.hide)
+					mQuit.SetTitle(l.quit)
+					mStatus.SetTitle(l.labels[status])
+					systray.SetTooltip("Meshport · " + l.labels[status])
+					systray.SetIcon(trayIcon(status == "online"))
+				}
 				select {
+				case <-done:
+					return
 				case <-mOpen.ClickedCh:
 					openUI()
+				case <-mSettings.ClickedCh:
+					settings()
+				case <-mHide.ClickedCh:
+					hide()
 				case <-mQuit.ClickedCh:
 					systray.Quit()
 					return
+				case <-tick.C:
 				}
 			}
 		}()
-		go func() {
-			last := ""
-			for {
-				s := a.Status()
-				if s != last {
-					last = s
-					label := statusLabel[s]
-					if label == "" {
-						label = s
-					}
-					mStatus.SetTitle("狀態：" + label)
-					systray.SetTooltip("Meshport · " + label)
-					systray.SetIcon(trayIcon(s == "online"))
-				}
-				time.Sleep(2 * time.Second)
-			}
-		}()
-	}, func() {})
+	}, func() { close(done) })
 }
 
 var (
