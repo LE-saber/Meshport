@@ -737,6 +737,9 @@ func TestRelayFiles(t *testing.T) {
 }
 
 func TestWebhooksBackupsSystem(t *testing.T) {
+	prevAllowPrivate := webhookAllowPrivate
+	webhookAllowPrivate = true
+	defer func() { webhookAllowPrivate = prevAllowPrivate }()
 	e := newEnv(t)
 	var mu sync.Mutex
 	var got []map[string]any

@@ -214,6 +214,7 @@ type Message struct {
 	Error    string   `json:"error,omitempty"`
 	Local    string   `json:"local,omitempty"` // file path on this device
 	XferID   string   `json:"xfer,omitempty"`
+	Recalled bool     `json:"recalled,omitempty"`
 }
 
 const historyKeep = 1000
@@ -320,6 +321,56 @@ func (ms *messageStore) appendLocked(m *Message) {
 	f.Close()
 }
 
+func (ms *messageStore) rewriteLocked(peer string) {
+	list := ms.conv[peer]
+	if len(list) == 0 {
+		_ = os.Remove(ms.file(peer))
+		return
+	}
+	var b strings.Builder
+	for _, m := range list {
+		j, _ := json.Marshal(m)
+		b.Write(j)
+		b.WriteByte('\n')
+	}
+	_ = writeFileAtomic(ms.file(peer), []byte(b.String()), 0o600)
+}
+
+func (ms *messageStore) compact(peer string) {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	ms.rewriteLocked(peer)
+}
+
+// delete removes a single message from memory and rewrites its JSONL file atomically.
+func (ms *messageStore) delete(id string) (string, bool) {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	m := ms.byID[id]
+	if m == nil {
+		return "", false
+	}
+	peer := m.Peer
+	delete(ms.byID, id)
+	if m.ServerID != "" {
+		delete(ms.bySrv, m.ServerID)
+	}
+	l := ms.conv[peer]
+	for i, x := range l {
+		if x.ID == id {
+			ms.conv[peer] = append(l[:i], l[i+1:]...)
+			break
+		}
+	}
+	if len(ms.conv[peer]) == 0 {
+		delete(ms.conv, peer)
+		_ = os.Remove(ms.file(peer))
+	} else {
+		ms.rewriteLocked(peer)
+	}
+	return peer, true
+}
+
 // add stores a copy of a new message; returns false if the id already
 // exists (dedupe). The caller keeps ownership of m.
 func (ms *messageStore) add(in *Message) bool {
@@ -385,20 +436,64 @@ func (ms *messageStore) idByServer(sid string) string {
 }
 
 func (ms *messageStore) list(peer string, before int64, limit int) []Message {
+	items, _ := ms.query(peer, "", "", before, limit)
+	return items
+}
+
+func (ms *messageStore) query(peer, q, kind string, before int64, limit int) ([]Message, bool) {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
-	l := ms.conv[peer]
+	var pool []*Message
+	if peer != "" {
+		pool = append(pool, ms.conv[peer]...)
+	} else {
+		for _, l := range ms.conv {
+			pool = append(pool, l...)
+		}
+	}
+	sort.SliceStable(pool, func(i, j int) bool { return pool[i].TS < pool[j].TS })
+	ql := strings.ToLower(strings.TrimSpace(q))
+	kind = strings.TrimSpace(kind)
 	out := []Message{}
-	for i := len(l) - 1; i >= 0 && len(out) < limit; i-- {
-		if before > 0 && l[i].TS >= before {
+	hasMore := false
+	for i := len(pool) - 1; i >= 0; i-- {
+		m := pool[i]
+		if before > 0 && m.TS >= before {
 			continue
 		}
-		out = append(out, *l[i])
+		if kind != "" && m.Kind != kind {
+			continue
+		}
+		if kind == "file" && m.Recalled {
+			continue
+		}
+		if ql != "" {
+			if m.Recalled {
+				continue
+			}
+			matched := strings.Contains(strings.ToLower(m.Text), ql)
+			if !matched && m.File != nil {
+				matched = strings.Contains(strings.ToLower(m.File.Name), ql)
+			}
+			if !matched {
+				continue
+			}
+		}
+		if len(out) >= limit {
+			hasMore = true
+			break
+		}
+		cp := *m
+		if m.File != nil {
+			f := *m.File
+			cp.File = &f
+		}
+		out = append(out, cp)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
 	}
-	return out
+	return out, hasMore
 }
 
 // pending returns outgoing messages waiting for a transport.
@@ -449,7 +544,7 @@ func (ms *messageStore) summaries() map[string]ConvSummary {
 		last := *l[len(l)-1]
 		s := ConvSummary{Peer: peer, Last: &last}
 		for _, m := range l {
-			if !m.Out && m.Status == "received" {
+			if !m.Out && !m.Recalled && m.Status == "received" {
 				s.Unread++
 			}
 		}
@@ -496,9 +591,10 @@ type Transfer struct {
 	Finished int64  `json:"finished,omitempty"`
 	Local    string `json:"local,omitempty"`
 
-	cancel   func()
-	lastTick time.Time
-	lastDone int64
+	cancel       func()
+	serverFileID string
+	lastTick     time.Time
+	lastDone     int64
 }
 
 type transferStore struct {

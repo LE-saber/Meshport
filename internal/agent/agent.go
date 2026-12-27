@@ -58,9 +58,10 @@ type Agent struct {
 	msgs  *messageStore
 	xfers *transferStore
 
-	events *eventHub
-	links  *linkManager
-	frpc   *frpcManager
+	events  *eventHub
+	links   *linkManager
+	frpc    *frpcManager
+	sendSem chan struct{} // bounded concurrent outbound file transfers
 
 	mu       sync.Mutex
 	sdk      *client.Client // transport reused for the saved server identity
@@ -91,7 +92,11 @@ func New(opt Options) (*Agent, error) {
 		opt.Listen = "127.0.0.1:0"
 	}
 	if opt.Kind == "" {
-		opt.Kind = "desktop"
+		if opt.Platform == "android" {
+			opt.Kind = "phone"
+		} else {
+			opt.Kind = "monitor"
+		}
 	}
 	if opt.Version == "" {
 		opt.Version = "dev"
@@ -106,12 +111,13 @@ func New(opt Options) (*Agent, error) {
 		return nil, err
 	}
 	a := &Agent{
-		opt:    opt,
-		logs:   logs,
-		log:    slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
-		events: newEventHub(),
-		peers:  map[string]*Peer{},
-		wake:   make(chan struct{}, 1),
+		opt:     opt,
+		logs:    logs,
+		log:     slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		events:  newEventHub(),
+		peers:   map[string]*Peer{},
+		wake:    make(chan struct{}, 1),
+		sendSem: make(chan struct{}, 3),
 	}
 	if a.st, err = loadState(filepath.Join(opt.DataDir, "state.json")); err != nil {
 		return nil, err

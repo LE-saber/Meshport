@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"meshport/internal/auth"
@@ -215,6 +216,45 @@ func writeErr(w http.ResponseWriter, e *Error) {
 
 const sessionCookie = "meshport_session"
 
+type touchKey struct {
+	db   *store.DB
+	kind string
+	id   string
+}
+
+var lastSeenThrottle sync.Map
+
+const lastSeenThrottleSeconds int64 = 60
+
+func shouldTouchLastSeen(db *store.DB, kind, id string, now int64) bool {
+	k := touchKey{db: db, kind: kind, id: id}
+	for {
+		prev, loaded := lastSeenThrottle.Load(k)
+		if !loaded {
+			if _, loaded = lastSeenThrottle.LoadOrStore(k, now); !loaded {
+				return true
+			}
+			continue
+		}
+		if now-prev.(int64) < lastSeenThrottleSeconds {
+			return false
+		}
+		if lastSeenThrottle.CompareAndSwap(k, prev, now) {
+			return true
+		}
+	}
+}
+
+func sweepLastSeen(now int64) {
+	cutoff := now - 5*lastSeenThrottleSeconds
+	lastSeenThrottle.Range(func(k, v any) bool {
+		if ts, ok := v.(int64); ok && ts < cutoff {
+			lastSeenThrottle.Delete(k)
+		}
+		return true
+	})
+}
+
 func bearer(r *http.Request) (string, bool) {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimSpace(h[7:]), false
@@ -252,7 +292,9 @@ func (s *Server) authenticate(c *Ctx) (*Principal, *Error) {
 		if err != nil || u.Disabled {
 			return nil, errf(401, "unauthorized", "account disabled")
 		}
-		_, _ = s.db.Exec(`UPDATE web_sessions SET last_seen_at=? WHERE id=?`, now, sid)
+		if shouldTouchLastSeen(s.db, "ws", sid, now) {
+			_, _ = s.db.Exec(`UPDATE web_sessions SET last_seen_at=? WHERE id=?`, now, sid)
+		}
 		return &Principal{Kind: "user", User: u, Role: u.Role, Session: sid}, nil
 	case "mpd": // device token
 		var did string
@@ -288,7 +330,9 @@ func (s *Server) authenticate(c *Ctx) (*Principal, *Error) {
 		if policy.RoleRank(role) > policy.RoleRank(u.Role) {
 			role = u.Role
 		}
-		_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at=?, last_used_ip=? WHERE id=?`, now, c.IP, id)
+		if shouldTouchLastSeen(s.db, "tok", id, now) {
+			_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at=?, last_used_ip=? WHERE id=?`, now, c.IP, id)
+		}
 		return &Principal{Kind: "token", User: u, Role: role, TokenID: id}, nil
 	}
 	return nil, errf(401, "unauthorized", "unrecognised credential")

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/subtle"
 	"embed"
@@ -116,6 +117,10 @@ func (a *Agent) localHandler() http.Handler {
 		a.nudge()
 		return ok(), nil
 	})
+	h("POST /local/network-changed", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		a.NetworkChanged()
+		return ok(), nil
+	})
 	h("GET /local/peers", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"items": a.peerList(), "convs": a.msgs.summaries()}, nil
 	})
@@ -151,11 +156,11 @@ func (a *Agent) localHandler() http.Handler {
 		if limit <= 0 || limit > 500 {
 			limit = 100
 		}
-		list := a.msgs.list(q.Get("peer"), before, limit)
+		list, hasMore := a.msgs.query(q.Get("peer"), q.Get("q"), q.Get("kind"), before, limit)
 		for i := range list {
 			list[i] = a.msgView(list[i])
 		}
-		return map[string]any{"items": list}, nil
+		return map[string]any{"items": list, "has_more": hasMore}, nil
 	})
 	h("POST /local/messages", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var req struct{ Peer, Text, Mode string }
@@ -167,6 +172,19 @@ func (a *Agent) localHandler() http.Handler {
 	h("DELETE /local/messages", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		a.msgs.clear(r.URL.Query().Get("peer"))
 		return ok(), nil
+	})
+	h("DELETE /local/messages/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id := r.PathValue("id")
+		peer, found := a.msgs.delete(id)
+		if !found {
+			return nil, &client.APIError{Status: 404, Code: "not_found", Message: "找不到訊息"}
+		}
+		a.events.publish("message-deleted", map[string]string{"id": id, "peer": peer})
+		a.events.publish("state", a.stateView())
+		return ok(), nil
+	})
+	h("POST /local/messages/{id}/recall", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return ok(), a.RecallMessage(r.PathValue("id"))
 	})
 	h("POST /local/messages/{id}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return ok(), a.Retry(r.PathValue("id"))
@@ -184,6 +202,17 @@ func (a *Agent) localHandler() http.Handler {
 		var req struct{ Peer, Path, Mode string }
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
+		}
+		return a.SendFile(req.Peer, req.Path, "", req.Mode, false)
+	})
+	h("POST /local/files/folder", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var req struct{ Peer, Path, Mode string }
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		st, err := os.Stat(req.Path)
+		if err != nil || !st.IsDir() {
+			return nil, errors.New("找不到資料夾")
 		}
 		return a.SendFile(req.Peer, req.Path, "", req.Mode, false)
 	})
@@ -299,6 +328,7 @@ func readJSON(r *http.Request, v any) error {
 
 func (a *Agent) hUploadFiles(w http.ResponseWriter, r *http.Request) (any, error) {
 	peer, mode := r.URL.Query().Get("peer"), r.URL.Query().Get("mode")
+	forceFolder := r.URL.Query().Get("folder") == "1"
 	if a.peer(peer) == nil {
 		return nil, errors.New("找不到這台裝置")
 	}
@@ -306,27 +336,126 @@ func (a *Agent) hUploadFiles(w http.ResponseWriter, r *http.Request) (any, error
 	if err != nil {
 		return nil, err
 	}
-	var sent []Message
+	var (
+		sent       []Message
+		pendingRel string
+		zipFile    *os.File
+		zipWriter  *zip.Writer
+		zipDir     string
+		zipPath    string
+		zipTop     string
+		zipCount   int
+	)
+	cleanupZip := func() {
+		if zipWriter != nil {
+			_ = zipWriter.Close()
+			zipWriter = nil
+		}
+		if zipFile != nil {
+			_ = zipFile.Close()
+			zipFile = nil
+		}
+		if zipDir != "" {
+			_ = os.RemoveAll(zipDir)
+			zipDir = ""
+		}
+	}
+	ensureZip := func(relPath string) error {
+		if zipWriter != nil {
+			return nil
+		}
+		zipDir = filepath.Join(a.opt.DataDir, "outbox", randHex(6))
+		if err := os.MkdirAll(zipDir, 0o700); err != nil {
+			return err
+		}
+		if zipTop == "" {
+			if seg, _, ok := strings.Cut(relPath, "/"); ok && seg != "" {
+				zipTop = safeName(seg)
+			} else {
+				zipTop = "folder"
+			}
+		}
+		zipPath = filepath.Join(zipDir, zipTop+".zip")
+		f, err := os.OpenFile(zipPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		zipFile = f
+		zipWriter = zip.NewWriter(f)
+		return nil
+	}
+	zipCommitted := false
+	defer func() {
+		if !zipCommitted {
+			cleanupZip()
+		}
+	}()
 	for {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
+			cleanupZip()
 			return nil, err
 		}
-		if part.FileName() == "" {
+		formName := part.FormName()
+		// Inspect raw Content-Disposition filename so directory segments aren't stripped by multipart.Part.FileName().
+		rawName := part.FileName()
+		if _, params, perr := mime.ParseMediaType(part.Header.Get("Content-Disposition")); perr == nil && params["filename"] != "" {
+			rawName = params["filename"]
+		}
+		if rawName == "" {
+			if formName == "webkitRelativePath" || formName == "relpath" || formName == "path" {
+				b, _ := io.ReadAll(io.LimitReader(part, 4096))
+				pendingRel = strings.TrimSpace(string(b))
+			}
 			part.Close()
+			continue
+		}
+		rel := rawName
+		if pendingRel != "" {
+			rel = pendingRel
+			pendingRel = ""
+		}
+		isFolderEntry := forceFolder || strings.ContainsAny(rel, `/\`)
+		if isFolderEntry {
+			cleanRel, ok := safeZipPath(rel)
+			if !ok {
+				part.Close()
+				continue
+			}
+			if err := ensureZip(cleanRel); err != nil {
+				part.Close()
+				cleanupZip()
+				return nil, err
+			}
+			hdr := &zip.FileHeader{Name: cleanRel, Method: zip.Deflate, Modified: time.Now()}
+			zw, err := zipWriter.CreateHeader(hdr)
+			if err != nil {
+				part.Close()
+				cleanupZip()
+				return nil, err
+			}
+			_, copyErr := io.Copy(zw, part)
+			part.Close()
+			if copyErr != nil {
+				cleanupZip()
+				return nil, copyErr
+			}
+			zipCount++
 			continue
 		}
 		dir := filepath.Join(a.opt.DataDir, "outbox", randHex(6))
 		if err := os.MkdirAll(dir, 0o700); err != nil {
+			part.Close()
 			return nil, err
 		}
-		name := safeName(part.FileName())
+		name := safeName(rawName)
 		p := filepath.Join(dir, name)
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
+			part.Close()
 			return nil, err
 		}
 		_, err = io.Copy(f, part)
@@ -342,6 +471,30 @@ func (a *Agent) hUploadFiles(w http.ResponseWriter, r *http.Request) (any, error
 			return nil, err
 		}
 		sent = append(sent, m)
+	}
+	if zipWriter != nil {
+		cerr := zipWriter.Close()
+		ferr := zipFile.Close()
+		zipWriter, zipFile = nil, nil
+		if cerr != nil {
+			cleanupZip()
+			return nil, cerr
+		}
+		if ferr != nil {
+			cleanupZip()
+			return nil, ferr
+		}
+		if zipCount > 0 {
+			m, err := a.SendFile(peer, zipPath, zipTop+".zip", mode, true)
+			if err != nil {
+				cleanupZip()
+				return nil, err
+			}
+			zipCommitted = true
+			sent = append(sent, m)
+		} else {
+			cleanupZip()
+		}
 	}
 	if len(sent) == 0 {
 		return nil, errors.New("沒有收到檔案")

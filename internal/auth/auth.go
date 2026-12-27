@@ -133,20 +133,28 @@ func TOTPCode(secret string, t time.Time) string {
 	return c
 }
 
-// CheckTOTP accepts the current code and one step of clock drift either way.
-func CheckTOTP(secret, code string, t time.Time) bool {
+// CheckTOTPWithStep accepts the current code and one step of clock drift either way,
+// returning the matched 30-second TOTP step for replay protection.
+func CheckTOTPWithStep(secret, code string, now time.Time) (bool, int64) {
 	code = strings.ReplaceAll(code, " ", "")
 	if len(code) != 6 || secret == "" {
-		return false
+		return false, 0
 	}
-	step := t.Unix() / 30
+	step := now.Unix() / 30
 	for d := int64(-1); d <= 1; d++ {
-		c, err := totpAt(secret, uint64(step+d))
+		matched := step + d
+		c, err := totpAt(secret, uint64(matched))
 		if err == nil && subtle.ConstantTimeCompare([]byte(c), []byte(code)) == 1 {
-			return true
+			return true, matched
 		}
 	}
-	return false
+	return false, 0
+}
+
+// CheckTOTP accepts the current code and one step of clock drift either way.
+func CheckTOTP(secret, code string, t time.Time) bool {
+	ok, _ := CheckTOTPWithStep(secret, code, t)
+	return ok
 }
 
 // ---------- device identity ----------

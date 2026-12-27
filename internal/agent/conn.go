@@ -311,14 +311,32 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	_ = a.st.update(func(s *State) { s.Level = conn.Hello.Level; s.Status = "active" })
 	a.setStatus("online", "")
 	a.log.Info("connected", "device", conn.Hello.DeviceID, "level", conn.Hello.Level, "queued", conn.Hello.Queued)
-	go a.afterConnect(ctx)
+	sctx, scancel := context.WithCancel(ctx)
+	defer scancel()
+	go a.afterConnect(sctx)
 
 	hb := time.Duration(conn.Hello.Heartbeat) * time.Second
-	if hb <= 0 || hb > time.Minute {
+	if hb <= 0 || hb > 25*time.Second {
 		hb = 25 * time.Second
+	}
+	readDeadline := 65 * time.Second
+	if d := hb*2 + 15*time.Second; d < readDeadline && hb > 0 && d > 10*time.Second {
+		// keep default 65s for standard 25s heartbeat; shrink only for faster server heartbeats
+		readDeadline = d
 	}
 	ticker := time.NewTicker(hb)
 	defer ticker.Stop()
+	deadline := time.NewTimer(readDeadline)
+	defer deadline.Stop()
+	resetDeadline := func() {
+		if !deadline.Stop() {
+			select {
+			case <-deadline.C:
+			default:
+			}
+		}
+		deadline.Reset(readDeadline)
+	}
 	defer func() {
 		a.mu.Lock()
 		if a.conn == conn {
@@ -333,13 +351,21 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		case <-ctx.Done():
 			return true, ctx.Err()
 		case <-ticker.C:
-			_ = conn.Send(proto.TPing, nil)
+			if err := conn.Send(proto.TPing, nil); err != nil {
+				return true, &connErr{"net", "心跳發送失敗：" + err.Error()}
+			}
+		case <-deadline.C:
+			return true, &connErr{"net", "連線逾時（未收到伺服器回應）"}
 		case f, ok := <-conn.Frames():
 			if !ok {
 				if kick != "" {
 					return true, &connErr{"kicked", "伺服器中斷連線：" + kick}
 				}
 				return true, &connErr{"net", "與伺服器的連線中斷"}
+			}
+			resetDeadline()
+			if f.T == proto.TPong {
+				continue
 			}
 			if f.T == proto.TKick {
 				var k proto.Kick
@@ -353,6 +379,20 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			a.handleFrame(ctx, f)
 		}
 	}
+}
+
+// NetworkChanged notifies the agent that the host network changed (e.g. Wi-Fi
+// <-> cellular handoff, IP change, wake from sleep). It clears cached ICE
+// credentials, drops stale P2P links, and forces an immediate reconnect that
+// refreshes LAN IP and reloads frpc.
+func (a *Agent) NetworkChanged() {
+	a.log.Info("network changed, resetting connections")
+	a.mu.Lock()
+	a.iceCache = nil
+	a.mu.Unlock()
+	a.links.closeAll("網路已變更")
+	a.disconnect()
+	a.nudge()
 }
 
 func (a *Agent) afterConnect(ctx context.Context) {

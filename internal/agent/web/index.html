@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <title>Meshport</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="glass.css">
 <link rel="stylesheet" href="editor.css">
@@ -16,13 +18,13 @@
 <div id="setup" class="setup" hidden></div>
 
 <div id="app" class="app" hidden>
-  <nav class="nav" id="nav">
+  <nav class="nav" id="nav" aria-label="Primary navigation">
     <div class="brand"><img src="icon.svg" alt=""><span>Meshport</span></div>
-    <button data-view="chat" class="navbtn"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span data-i18n="訊息">Messages</span><b class="badge" id="unread" hidden></b></button>
-    <button data-view="files" class="navbtn"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span data-i18n="檔案">Files</span></button>
-    <button data-view="frp" class="navbtn"><svg viewBox="0 0 24 24"><path d="M4 12h6M14 12h6M10 8l4 4-4 4M4 6v12M20 6v12"/></svg><span data-i18n="映射">Mappings</span></button>
-    <button data-view="devices" class="navbtn"><svg viewBox="0 0 24 24"><path d="M3 5h12v9H3zM7 18h4M17 8h4v11h-4z"/></svg><span data-i18n="裝置">Devices</span></button>
-    <button data-view="settings" class="navbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span data-i18n="設定">Settings</span></button>
+    <button type="button" data-view="chat" class="navbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-4 3.5V17H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/><path d="M8.5 9h7M8.5 12.5h4"/></svg><span data-i18n="訊息">Messages</span><b class="badge" id="unread" hidden></b></button>
+    <button type="button" data-view="files" class="navbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3h-6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M13.5 3v3.5A1.5 1.5 0 0 0 15 8h3.5"/></svg><span data-i18n="檔案">Files</span></button>
+    <button type="button" data-view="frp" class="navbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span data-i18n="映射">Mappings</span></button>
+    <button type="button" data-view="devices" class="navbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v.5"/><path d="M8.5 20H12"/><rect x="15" y="10.5" width="6" height="9.5" rx="1.5"/></svg><span data-i18n="裝置">Devices</span></button>
+    <button type="button" data-view="settings" class="navbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.79 4.5v9L12 21l-7.79-4.5v-9z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="設定">Settings</span></button>
     <div class="nav-foot" id="statusPill"></div>
   </nav>
   <main id="view" class="view"></main>
@@ -32,6 +34,7 @@
 <script src="zh-CN.js"></script>
 <script src="en.js"></script>
 <script src="i18n.js"></script>
+<script src="ui.js"></script>
 <script src="vendor/jsQR.js"></script>
 <script src="enrollment.js"></script>
 <script src="updates.js"></script>

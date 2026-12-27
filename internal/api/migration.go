@@ -28,7 +28,12 @@ func (s *Server) hMigration(c *Ctx) error {
 		return err
 	}
 	u := c.P.User
-	if !auth.CheckPassword(u.PasswordHash, req.Password) || (u.MFAEnabled && !auth.CheckTOTP(u.MFASecret, req.TOTP, time.Now())) {
+	pwOK := auth.CheckPassword(u.PasswordHash, req.Password)
+	mfaOK := !u.MFAEnabled
+	if pwOK && u.MFAEnabled {
+		mfaOK, _ = s.verifyUserTOTP(u, req.TOTP, true)
+	}
+	if !pwOK || !mfaOK {
 		s.loginRecord("user", u.ID, u.Username, c, false, "migration verification failed", "password")
 		return forbidden("administrator verification failed")
 	}

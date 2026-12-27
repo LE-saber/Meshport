@@ -9,3 +9,4 @@ dev/
 cmd/meshport/*.syso
 android/app/libs/*.aar
 scripts/i18n/node_modules/
+.planning/

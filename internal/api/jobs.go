@@ -18,11 +18,15 @@ func (s *Server) runJobs(ctx context.Context) {
 	defer t.Stop()
 	lastBackupDay := ""
 	lastDaily := ""
+	lastFileCleanHour := ""
 	for {
 		s.expireGrants()
 		s.staleSessions()
+		s.acl.SweepExpired()
 		now := time.Now().UTC()
+		sweepLastSeen(now.Unix())
 		day := now.Format("2006-01-02")
+		hour := now.Format("2006-01-02T15")
 		st := s.db.Settings()
 		if st.BackupHour >= 0 && now.Hour() == st.BackupHour && lastBackupDay != day {
 			lastBackupDay = day
@@ -31,6 +35,10 @@ func (s *Server) runJobs(ctx context.Context) {
 					s.log.Error("scheduled backup failed", "err", err, "src", "backup")
 				}
 			}
+		}
+		if lastFileCleanHour != hour {
+			lastFileCleanHour = hour
+			s.cleanExpiredFiles()
 		}
 		if lastDaily != day {
 			lastDaily = day
@@ -82,20 +90,28 @@ func (s *Server) retention() {
 	_, _ = s.db.Exec(`DELETE FROM web_sessions WHERE expires_at<?`, now.Unix())
 	_, _ = s.db.Exec(`DELETE FROM device_tokens WHERE expires_at<?`, now.Unix())
 	_, _ = s.db.Exec(`DELETE FROM enroll_tokens WHERE expires_at<? OR uses_left<=0`, now.Add(-7*24*time.Hour).Unix())
-	rows, err := s.db.Query(`SELECT id FROM files WHERE expires_at<?`, now.Unix())
-	if err == nil {
-		var ids []string
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				ids = append(ids, id)
-			}
+	s.cleanExpiredFiles()
+	_, _ = s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	_, _ = s.db.Exec(`PRAGMA optimize`)
+}
+
+// cleanExpiredFiles removes expired relay file records and their on-disk blobs.
+func (s *Server) cleanExpiredFiles() {
+	rows, err := s.db.Query(`SELECT id FROM files WHERE expires_at<?`, time.Now().Unix())
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
 		}
-		rows.Close()
-		for _, id := range ids {
-			_ = os.Remove(filepath.Join(s.filesDir(), id))
-			_, _ = s.db.Exec(`DELETE FROM files WHERE id=?`, id)
-		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		_ = os.Remove(filepath.Join(s.filesDir(), id))
+		_, _ = s.db.Exec(`DELETE FROM files WHERE id=?`, id)
 	}
 }
 
@@ -114,7 +130,7 @@ func (s *Server) keyAgeAlerts() {
 
 // runAlerts turns platform events and metric thresholds into alerts.
 func (s *Server) runAlerts(ctx context.Context) {
-	ch, unsub := s.bus.Subscribe(1024)
+	ch, unsub := s.bus.SubscribeFiltered(1024, "frp.*", "metrics.tick")
 	defer unsub()
 	highCPU := 0
 	for {
@@ -158,7 +174,7 @@ func (s *Server) runAlerts(ctx context.Context) {
 
 // runWebhooks delivers matching events to every enabled webhook with retries.
 func (s *Server) runWebhooks(ctx context.Context) {
-	ch, unsub := s.bus.Subscribe(2048)
+	ch, unsub := s.bus.SubscribeFiltered(2048, "device.*", "grant.*", "frp.*", "alert.*", "security.*", "user.*", "backup.*", "system.*", "file.*", "failure", "webhook.*")
 	defer unsub()
 	type hook struct {
 		id, url, secret string

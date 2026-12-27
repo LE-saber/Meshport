@@ -37,6 +37,9 @@ type Hub struct {
 	cmdMu   sync.Mutex
 	pending map[string]chan proto.CmdResult
 
+	// Serializes client_id deduplication lookup+insert across concurrent sends.
+	msgDedupMu sync.Mutex
+
 	// RelayBytes counts message and file bytes carried by the server relay.
 	RelayBytes atomic.Int64
 	// SignalCount counts forwarded signalling frames.
@@ -53,6 +56,11 @@ type Conn struct {
 
 	mu     sync.RWMutex
 	device *store.Device
+
+	qmu        sync.Mutex
+	qInflight  map[string]bool
+	qHasMore   bool
+	qFilesSent bool
 }
 
 func New(db *store.DB, bus *events.Bus, log *slog.Logger) *Hub {
@@ -200,12 +208,30 @@ func (h *Hub) Command(ctx context.Context, deviceID, name string, args map[strin
 	}
 }
 
+// ClearQueueInflight removes a deleted message from a connection's in-flight
+// queue batch and advances flushing if that batch has completed.
+func (h *Hub) ClearQueueInflight(deviceID, msgID string) {
+	h.mu.RLock()
+	c := h.conns[deviceID]
+	h.mu.RUnlock()
+	if c == nil {
+		return
+	}
+	c.qmu.Lock()
+	delete(c.qInflight, msgID)
+	next := c.qHasMore && len(c.qInflight) == 0
+	c.qmu.Unlock()
+	if next {
+		h.flushQueue(c)
+	}
+}
+
 // ---------- connection lifecycle ----------
 
 // Serve runs a device connection until it closes.
 func (h *Hub) Serve(ctx context.Context, ws *websocket.Conn, d *store.Device, ip string) {
 	ctx, cancel := context.WithCancel(ctx)
-	c := &Conn{hub: h, ws: ws, send: make(chan []byte, 256), cancel: cancel, device: d, IP: ip, Since: time.Now().UTC()}
+	c := &Conn{hub: h, ws: ws, send: make(chan []byte, 256), cancel: cancel, device: d, IP: ip, Since: time.Now().UTC(), qInflight: map[string]bool{}}
 	ws.SetReadLimit(MaxMessageBody + 64*1024)
 
 	h.mu.Lock()

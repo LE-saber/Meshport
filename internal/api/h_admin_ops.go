@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -175,9 +177,45 @@ func (s *Server) hNodes(c *Ctx) error {
 	if err != nil {
 		return err
 	}
-	out := []nodeView{}
+	mapTotal := map[string]int{}
+	mapOnline := map[string]int{}
+	if rows, err := s.db.Query(`SELECT node_id, COUNT(*), COALESCE(SUM(status='online'),0) FROM mappings GROUP BY node_id`); err == nil {
+		for rows.Next() {
+			var nid string
+			var total, online int
+			if rows.Scan(&nid, &total, &online) == nil {
+				mapTotal[nid] = total
+				mapOnline[nid] = online
+			}
+		}
+		rows.Close()
+	}
+	clients := map[string]int{}
+	if rows, err := s.db.Query(`SELECT node_id, COUNT(DISTINCT device_id) FROM frpc_sessions GROUP BY node_id`); err == nil {
+		for rows.Next() {
+			var nid string
+			var n int
+			if rows.Scan(&nid, &n) == nil {
+				clients[nid] = n
+			}
+		}
+		rows.Close()
+	}
+	out := make([]nodeView, 0, len(nodes))
 	for _, n := range nodes {
-		out = append(out, s.nodeView(n))
+		v := nodeView{
+			Node:     n,
+			Mappings: mapTotal[n.ID],
+			Online:   mapOnline[n.ID],
+			Clients:  clients[n.ID],
+		}
+		if st, ok := s.frp.NodeStats(n.ID); ok {
+			v.Stats = &st
+		}
+		if ps, ok := s.frp.ProcStatus(n.ID); ok {
+			v.Process = &ps
+		}
+		out = append(out, v)
 	}
 	return c.Items(out)
 }
@@ -198,7 +236,38 @@ type nodeReq struct {
 	Enabled           *bool   `json:"enabled"`
 }
 
-func (r *nodeReq) apply(n *store.Node) error {
+func nextDashboardPort(db *store.DB, excludeNodeID string) int {
+	used := map[int]bool{}
+	if db != nil {
+		rows, err := db.Query(`SELECT id, dashboard_addr FROM frps_nodes WHERE dashboard_addr != ''`)
+		if err == nil {
+			for rows.Next() {
+				var id, addr string
+				if rows.Scan(&id, &addr) == nil && id != excludeNodeID {
+					if _, portStr, err := net.SplitHostPort(addr); err == nil {
+						if p, err := strconv.Atoi(portStr); err == nil {
+							used[p] = true
+						}
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+	for p := 7500; p < 65535; p++ {
+		if used[p] {
+			continue
+		}
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
+		if err == nil {
+			_ = ln.Close()
+			return p
+		}
+	}
+	return 7500
+}
+
+func (r *nodeReq) apply(db *store.DB, n *store.Node) error {
 	str := func(dst *string, v *string) {
 		if v != nil {
 			*dst = strings.TrimSpace(*v)
@@ -247,7 +316,7 @@ func (r *nodeReq) apply(n *store.Node) error {
 	}
 	if n.Managed {
 		if n.DashboardAddr == "" {
-			n.DashboardAddr = "127.0.0.1:7500"
+			n.DashboardAddr = fmt.Sprintf("127.0.0.1:%d", nextDashboardPort(db, n.ID))
 		}
 		if n.DashboardUser == "" {
 			n.DashboardUser = "meshport"
@@ -265,7 +334,7 @@ func (s *Server) hCreateNode(c *Ctx) error {
 		return err
 	}
 	n := &store.Node{BindPort: 7000, Enabled: true, PluginToken: auth.RandomHex(24)}
-	if err := req.apply(n); err != nil {
+	if err := req.apply(s.db, n); err != nil {
 		return badRequest("%v", err)
 	}
 	if err := s.db.CreateNode(n); err != nil {
@@ -312,7 +381,7 @@ func (s *Server) hUpdateNode(c *Ctx) error {
 	if err := c.Bind(&req); err != nil {
 		return err
 	}
-	if err := req.apply(n); err != nil {
+	if err := req.apply(s.db, n); err != nil {
 		return badRequest("%v", err)
 	}
 	_, err = s.db.Exec(`UPDATE frps_nodes SET name=?, region=?, public_addr=?, bind_port=?, vhost_http_port=?, vhost_https_port=?, subdomain_host=?, allow_ports=?, dashboard_addr=?, dashboard_user=?, dashboard_pass=?, managed=?, enabled=? WHERE id=?`,

@@ -26,6 +26,19 @@ func TestTOTPRFC6238Vector(t *testing.T) {
 	if CheckTOTP(secret, "081804", now.Add(90*time.Second)) {
 		t.Fatal("code accepted outside the drift window")
 	}
+	wantStep := now.Unix() / 30
+	if ok, step := CheckTOTPWithStep(secret, "081804", now); !ok || step != wantStep {
+		t.Fatalf("CheckTOTPWithStep(exact) = (%v, %d), want (true, %d)", ok, step, wantStep)
+	}
+	if ok, step := CheckTOTPWithStep(secret, "081804", now.Add(30*time.Second)); !ok || step != wantStep {
+		t.Fatalf("CheckTOTPWithStep(+30s drift) = (%v, %d), want (true, %d)", ok, step, wantStep)
+	}
+	if ok, step := CheckTOTPWithStep(secret, "081804", now.Add(-30*time.Second)); !ok || step != wantStep {
+		t.Fatalf("CheckTOTPWithStep(-30s drift) = (%v, %d), want (true, %d)", ok, step, wantStep)
+	}
+	if ok, step := CheckTOTPWithStep(secret, "000000", now); ok || step != 0 {
+		t.Fatalf("CheckTOTPWithStep(bad) = (%v, %d), want (false, 0)", ok, step)
+	}
 }
 
 func TestPasswords(t *testing.T) {

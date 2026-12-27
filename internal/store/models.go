@@ -16,17 +16,18 @@ type User struct {
 	Role          string `json:"role"`
 	MFASecret     string `json:"-"`
 	MFAEnabled    bool   `json:"mfa_enabled"`
+	LastTOTPStep  int64  `json:"-"`
 	Disabled      bool   `json:"disabled"`
 	CreatedAt     Time   `json:"created_at"`
 	LastLoginAt   Time   `json:"last_login_at"`
 	MFARemindedAt Time   `json:"mfa_reminded_at"`
 }
 
-const userCols = `id, username, display_name, email, password_hash, role, mfa_secret, mfa_enabled, disabled, created_at, last_login_at, mfa_reminded_at`
+const userCols = `id, username, display_name, email, password_hash, role, mfa_secret, mfa_enabled, last_totp_step, disabled, created_at, last_login_at, mfa_reminded_at`
 
 func scanUser(r interface{ Scan(...any) error }) (*User, error) {
 	u := &User{}
-	err := r.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.Role, &u.MFASecret, &u.MFAEnabled, &u.Disabled, &u.CreatedAt, &u.LastLoginAt, &u.MFARemindedAt)
+	err := r.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.Role, &u.MFASecret, &u.MFAEnabled, &u.LastTOTPStep, &u.Disabled, &u.CreatedAt, &u.LastLoginAt, &u.MFARemindedAt)
 	return u, notFound(err)
 }
 
@@ -62,8 +63,8 @@ func (db *DB) CreateUser(u *User) error {
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = Now()
 	}
-	_, err := db.Exec(`INSERT INTO users (`+userCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		u.ID, u.Username, u.DisplayName, u.Email, u.PasswordHash, u.Role, u.MFASecret, u.MFAEnabled, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MFARemindedAt)
+	_, err := db.Exec(`INSERT INTO users (`+userCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		u.ID, u.Username, u.DisplayName, u.Email, u.PasswordHash, u.Role, u.MFASecret, u.MFAEnabled, u.LastTOTPStep, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MFARemindedAt)
 	return err
 }
 
@@ -87,6 +88,7 @@ type Device struct {
 	Fingerprint       string `json:"fingerprint"`
 	KeyCreatedAt      Time   `json:"key_created_at"`
 	KeyRotateRequired bool   `json:"key_rotate_required"`
+	HasKeyBackup      bool   `json:"has_key_backup"`
 	FRPSecret         string `json:"-"`
 	LastIP            string `json:"ip"`
 	LanIP             string `json:"lan_ip"`
@@ -100,14 +102,14 @@ type Device struct {
 }
 
 const deviceSelect = `SELECT d.id, d.did, d.name, d.os, d.kind, COALESCE(d.user_id,''), COALESCE(u.username,''), COALESCE(d.group_id,''), COALESCE(g.name,''),
- d.level, d.status, d.ban_reason, d.pubkey, d.box_pubkey, d.fingerprint, d.key_created_at, d.key_rotate_required, d.frp_secret,
+ d.level, d.status, d.ban_reason, d.pubkey, d.box_pubkey, d.fingerprint, d.key_created_at, d.key_rotate_required, (d.encrypted_backup != ''), d.frp_secret,
  d.last_ip, d.lan_ip, d.nat_type, d.client_version, d.last_seen_at, d.registered_at
  FROM devices d LEFT JOIN users u ON u.id=d.user_id LEFT JOIN groups g ON g.id=d.group_id`
 
 func scanDevice(r interface{ Scan(...any) error }) (*Device, error) {
 	d := &Device{}
 	err := r.Scan(&d.ID, &d.DID, &d.Name, &d.OS, &d.Kind, &d.UserID, &d.Username, &d.GroupID, &d.GroupName,
-		&d.Level, &d.Status, &d.BanReason, &d.PubKey, &d.BoxPubKey, &d.Fingerprint, &d.KeyCreatedAt, &d.KeyRotateRequired, &d.FRPSecret,
+		&d.Level, &d.Status, &d.BanReason, &d.PubKey, &d.BoxPubKey, &d.Fingerprint, &d.KeyCreatedAt, &d.KeyRotateRequired, &d.HasKeyBackup, &d.FRPSecret,
 		&d.LastIP, &d.LanIP, &d.NATType, &d.ClientVersion, &d.LastSeenAt, &d.RegisteredAt)
 	return d, notFound(err)
 }
@@ -371,6 +373,10 @@ type Mapping struct {
 	Conns          int            `json:"conns"`
 	TrafficIn      int64          `json:"traffic_in"`
 	TrafficOut     int64          `json:"traffic_out"`
+	BaseTrafficIn  int64          `json:"-"`
+	BaseTrafficOut int64          `json:"-"`
+	LastTodayIn    int64          `json:"-"`
+	LastTodayOut   int64          `json:"-"`
 	RateIn         int64          `json:"rate_in"`
 	RateOut        int64          `json:"rate_out"`
 	CreatedBy      string         `json:"created_by"`
@@ -381,6 +387,7 @@ type Mapping struct {
 
 const mappingSelect = `SELECT m.id, m.name, m.device_id, COALESCE(d.name,''), COALESCE(d.did,''), m.node_id, COALESCE(n.name,''), m.proto, m.local_ip, m.local_port, m.remote_port,
  m.domains, m.subdomain, m.secret_key, m.use_encryption, m.use_compression, m.bandwidth_limit, m.enabled, m.status, m.last_error, m.conns, m.traffic_in, m.traffic_out,
+ m.base_traffic_in, m.base_traffic_out, m.last_today_in, m.last_today_out,
  m.rate_in, m.rate_out, m.created_by, m.created_at, m.updated_at, COALESCE(n.public_addr,''), COALESCE(n.subdomain_host,''), COALESCE(n.vhost_http_port,0), COALESCE(n.vhost_https_port,0)
  FROM mappings m LEFT JOIN devices d ON d.id=m.device_id LEFT JOIN frps_nodes n ON n.id=m.node_id`
 
@@ -390,6 +397,7 @@ func scanMapping(r interface{ Scan(...any) error }) (*Mapping, error) {
 	var httpPort, httpsPort int
 	err := r.Scan(&m.ID, &m.Name, &m.DeviceID, &m.DeviceName, &m.DeviceDID, &m.NodeID, &m.NodeName, &m.Proto, &m.LocalIP, &m.LocalPort, &m.RemotePort,
 		&m.Domains, &m.Subdomain, &m.SecretKey, &m.UseEncryption, &m.UseCompression, &m.BandwidthLimit, &m.Enabled, &m.Status, &m.LastError, &m.Conns, &m.TrafficIn, &m.TrafficOut,
+		&m.BaseTrafficIn, &m.BaseTrafficOut, &m.LastTodayIn, &m.LastTodayOut,
 		&m.RateIn, &m.RateOut, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt, &nodeAddr, &subHost, &httpPort, &httpsPort)
 	if err != nil {
 		return nil, notFound(err)

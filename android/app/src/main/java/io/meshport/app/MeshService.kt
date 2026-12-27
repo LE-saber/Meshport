@@ -6,14 +6,19 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -32,6 +37,38 @@ class MeshService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wakeEpisodeStart = 0L
+    private var networkCallbackRegistered = false
+
+    private val notifyNetworkChanged = Runnable {
+        if (url == null) return@Runnable
+        Thread {
+            try {
+                Meshcore.networkChanged()
+            } catch (e: Throwable) {
+                Log.w(TAG, "networkChanged failed", e)
+            }
+        }.start()
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scheduleNetworkChanged()
+        }
+
+        override fun onLost(network: Network) {
+            scheduleNetworkChanged()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            scheduleNetworkChanged()
+        }
+    }
+
+    private fun scheduleNetworkChanged() {
+        main.removeCallbacks(notifyNetworkChanged)
+        main.postDelayed(notifyNetworkChanged, NETWORK_DEBOUNCE_MS)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,7 +76,29 @@ class MeshService : Service() {
         super.onCreate()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTIF_SERVICE, serviceNotification(getString(R.string.starting)), type)
+        registerNetworkCallback()
         startCore()
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "registerDefaultNetworkCallback failed", e)
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        if (!networkCallbackRegistered) return
+        networkCallbackRegistered = false
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.unregisterNetworkCallback(networkCallback)
+        } catch (e: Exception) {
+            Log.w(TAG, "unregisterNetworkCallback failed", e)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -83,20 +142,23 @@ class MeshService : Service() {
             if (s != lastStatus) {
                 lastStatus = s
                 updateNotification()
-                // hold a partial wake lock only while connected, so the socket survives doze briefly
-                if (s == "online") acquireWake() else releaseWake()
+                if (s == "connecting" || s == "reconnecting") {
+                    ensureWake()
+                } else {
+                    releaseWake()
+                }
             }
             if (s != "stopped") main.postDelayed(this, 5000)
         }
     }
 
     private fun statusText(): String = when (Meshcore.status()) {
-        "online" -> "已連線 · " + getString(R.string.service_text)
-        "connecting" -> "連線中…"
-        "offline" -> "離線，稍後自動重試"
-        "pending" -> "等待管理員核准"
-        "setup" -> "尚未設定，點此開啟"
-        "disabled" -> "裝置已被停用"
+        "online" -> getString(R.string.status_online, getString(R.string.service_text))
+        "connecting", "reconnecting" -> getString(R.string.status_connecting)
+        "offline" -> getString(R.string.status_offline)
+        "pending" -> getString(R.string.status_pending)
+        "setup" -> getString(R.string.status_setup)
+        "disabled" -> getString(R.string.status_disabled)
         else -> getString(R.string.starting)
     }
 
@@ -120,22 +182,54 @@ class MeshService : Service() {
             .build()
     }
 
-    private fun acquireWake() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meshport:core").apply {
-            setReferenceCounted(false)
-            acquire(10 * 60 * 1000L)
+    private val wakeRenew = object : Runnable {
+        override fun run() {
+            val s = Meshcore.status()
+            if (s != "connecting" && s != "reconnecting") {
+                releaseWake()
+                return
+            }
+            renewWake()
+        }
+    }
+
+    private fun ensureWake() {
+        if (wakeEpisodeStart == 0L) {
+            wakeEpisodeStart = SystemClock.elapsedRealtime()
+        }
+        renewWake()
+    }
+
+    private fun renewWake() {
+        val elapsed = SystemClock.elapsedRealtime() - wakeEpisodeStart
+        val remaining = WAKE_MAX_MS - elapsed
+        if (remaining <= 0L) {
+            releaseWake()
+            return
+        }
+        val leaseMs = minOf(WAKE_HOLD_MS, remaining)
+        val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meshport:core").apply {
+                setReferenceCounted(false)
+            }.also { wakeLock = it }
+        wl.acquire(leaseMs)
+        main.removeCallbacks(wakeRenew)
+        if (remaining > WAKE_RENEW_MS) {
+            main.postDelayed(wakeRenew, WAKE_RENEW_MS)
         }
     }
 
     private fun releaseWake() {
+        main.removeCallbacks(wakeRenew)
+        wakeEpisodeStart = 0L
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
     }
 
     private fun quit() {
         main.removeCallbacks(statusTicker)
+        main.removeCallbacks(notifyNetworkChanged)
+        unregisterNetworkCallback()
         Thread { Meshcore.stop() }.start()
         url = null
         releaseWake()
@@ -146,6 +240,8 @@ class MeshService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(statusTicker)
+        main.removeCallbacks(notifyNetworkChanged)
+        unregisterNetworkCallback()
         releaseWake()
         super.onDestroy()
     }
@@ -185,6 +281,11 @@ class MeshService : Service() {
                     startActivity(Intent.createChooser(i, f.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (e: Exception) {
                     Log.w(TAG, "open file failed", e)
+                    Toast.makeText(
+                        this@MeshService,
+                        getString(R.string.open_file_failed, e.message ?: e.toString()),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -193,6 +294,10 @@ class MeshService : Service() {
     companion object {
         private const val TAG = "MeshService"
         private const val NOTIF_SERVICE = 1
+        private const val NETWORK_DEBOUNCE_MS = 1000L
+        private const val WAKE_HOLD_MS = 2 * 60 * 1000L
+        private const val WAKE_RENEW_MS = 90 * 1000L
+        private const val WAKE_MAX_MS = 10 * 60 * 1000L
         const val ACTION_QUIT = "io.meshport.app.QUIT"
         private val nextId = AtomicInteger(100)
 

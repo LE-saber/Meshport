@@ -18,7 +18,20 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-const createNoWindow = 0x08000000
+const (
+	createNoWindow     = 0x08000000
+	appUserModelID     = "Meshport.Desktop"
+	fallbackToastAppID = `{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe`
+	swRestore          = 9
+	gwOwner            = 4
+)
+
+var (
+	procGetWindow           = user32.NewProc("GetWindow")
+	procIsIconic            = user32.NewProc("IsIconic")
+	procShowWindow          = user32.NewProc("ShowWindow")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+)
 
 func osName() string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
@@ -82,9 +95,49 @@ func browserCandidates() []string {
 	}
 }
 
-// openWindow opens the UI in an Edge/Chrome --app window (Edge ships with
+var (
+	focusMu       sync.Mutex
+	focusTarget   windows.HWND
+	focusCallback = windows.NewCallback(func(hwnd windows.HWND, _ uintptr) uintptr {
+		var pid uint32
+		if _, err := windows.GetWindowThreadProcessId(hwnd, &pid); err != nil {
+			return 1
+		}
+		if _, owned := appProcesses.Load(pid); !owned || !windows.IsWindowVisible(hwnd) {
+			return 1
+		}
+		if owner, _, _ := procGetWindow.Call(uintptr(hwnd), gwOwner); owner != 0 {
+			return 1
+		}
+		focusTarget = hwnd
+		return 0
+	})
+)
+
+// focusOwnedWindow restores and focuses an already running Meshport app window.
+func focusOwnedWindow() bool {
+	focusMu.Lock()
+	focusTarget = 0
+	_ = windows.EnumWindows(focusCallback, nil)
+	hwnd := focusTarget
+	focusMu.Unlock()
+	if hwnd == 0 {
+		return false
+	}
+	if iconic, _, _ := procIsIconic.Call(uintptr(hwnd)); iconic != 0 {
+		procShowWindow.Call(uintptr(hwnd), swRestore)
+	}
+	procSetForegroundWindow.Call(uintptr(hwnd))
+	return true
+}
+
+// openWindow focuses an existing Meshport app window if one is visible;
+// otherwise it opens the UI in an Edge/Chrome --app window (Edge ships with
 // Windows 10/11), falling back to the default browser.
 func openWindow(url, profile string) error {
+	if focusOwnedWindow() {
+		return nil
+	}
 	for _, p := range browserCandidates() {
 		if _, err := os.Stat(p); err == nil {
 			cmd := exec.Command(p, "--app="+url, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--window-size=1180,760", "--disable-background-mode")
@@ -106,20 +159,51 @@ func openPath(p string) error {
 	return hidden(exec.Command("rundll32", "url.dll,FileProtocolHandler", p)).Start()
 }
 
+func startMenuShortcutPath() string {
+	appData := os.Getenv("APPDATA")
+	if !filepath.IsAbs(appData) {
+		return ""
+	}
+	return filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Meshport.lnk")
+}
+
+func toastAppID() string {
+	if p := startMenuShortcutPath(); p != "" {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return appUserModelID
+		}
+	}
+	return fallbackToastAppID
+}
+
+// sanitizeToastText removes control characters forbidden by XML 1.0.
+// XML entity escaping (<, >, &, ", ') is handled by DOM CreateTextNode.
+func sanitizeToastText(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r == '\t' || r == '\n' || r == '\r' || r >= 0x20 {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 var (
 	notifyMu   sync.Mutex
 	notifyLast time.Time
 )
 
-// notify shows a toast through PowerShell's registered AppUserModelID. The
-// text is passed in environment variables, never interpolated into the script.
+// notify shows a toast through Meshport's registered Start Menu AppUserModelID
+// when installed, falling back to PowerShell's AppUserModelID in portable mode.
+// Text and AppID are passed via environment variables, never interpolated.
 const toastScript = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
 $t = $x.GetElementsByTagName('text')
 $t.Item(0).AppendChild($x.CreateTextNode($env:MP_TITLE)) | Out-Null
 $t.Item(1).AppendChild($x.CreateTextNode($env:MP_BODY)) | Out-Null
 $n = [Windows.UI.Notifications.ToastNotification]::new($x)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($n)`
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:MP_APPID).Show($n)`
 
 func notify(title, body string) {
 	notifyMu.Lock()
@@ -130,8 +214,22 @@ func notify(title, body string) {
 	notifyLast = time.Now()
 	notifyMu.Unlock()
 	cmd := hidden(exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", toastScript))
-	cmd.Env = append(os.Environ(), "MP_TITLE="+title, "MP_BODY="+body)
+	cmd.Env = append(os.Environ(),
+		"MP_APPID="+toastAppID(),
+		"MP_TITLE="+sanitizeToastText(title),
+		"MP_BODY="+sanitizeToastText(body),
+	)
 	_ = cmd.Run()
+}
+
+func isAutostartEnabled() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	val, _, err := k.GetStringValue("Meshport")
+	return err == nil && val != ""
 }
 
 func setAutostart(on bool) error {

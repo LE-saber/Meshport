@@ -19,21 +19,33 @@ func (s *Server) loginRecord(kind, subjectID, subject string, c *Ctx, ok bool, r
 	now := time.Now()
 	abnormal, why := false, ""
 	limit := s.db.Settings().AbnormalFailLimit
+	subjKey := ""
+	if s := strings.ToLower(strings.TrimSpace(subject)); s != "" && kind == "user" {
+		subjKey = kind + ":" + s
+	}
 	if !ok {
 		fails := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE ip=? AND success=0 AND created_at>=?`, c.IP, now.Add(-10*time.Minute).Unix())
 		if fails+1 >= limit {
 			abnormal, why = true, "repeated failed logins from this address"
 			s.acl.Block(c.IP, 15*time.Minute)
 		}
-	} else if kind == "user" && subjectID != "" {
-		prior := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject_id=? AND success=1`, subjectID)
-		fromIP := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject_id=? AND success=1 AND ip=? AND created_at>=?`, subjectID, c.IP, now.Add(-90*24*time.Hour).Unix())
-		recentFails := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject=? AND success=0 AND created_at>=?`, subject, now.Add(-10*time.Minute).Unix())
-		switch {
-		case recentFails >= limit:
-			abnormal, why = true, "successful login after repeated failures"
-		case prior > 0 && fromIP == 0:
-			abnormal, why = true, "first login from a new address"
+		if subjKey != "" && s.acl.RecordSubjectFail(subjKey, limit*2, 10*time.Minute, 15*time.Minute) && !abnormal {
+			abnormal, why = true, "repeated failed logins for this account"
+		}
+	} else {
+		if subjKey != "" {
+			s.acl.ClearSubjectFail(subjKey)
+		}
+		if kind == "user" && subjectID != "" {
+			prior := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject_id=? AND success=1`, subjectID)
+			fromIP := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject_id=? AND success=1 AND ip=? AND created_at>=?`, subjectID, c.IP, now.Add(-90*24*time.Hour).Unix())
+			recentFails := s.db.Count(`SELECT COUNT(*) FROM login_records WHERE kind='user' AND subject=? AND success=0 AND created_at>=?`, subject, now.Add(-10*time.Minute).Unix())
+			switch {
+			case recentFails >= limit:
+				abnormal, why = true, "successful login after repeated failures"
+			case prior > 0 && fromIP == 0:
+				abnormal, why = true, "first login from a new address"
+			}
 		}
 	}
 	ua := c.R.UserAgent()
@@ -60,6 +72,40 @@ func (s *Server) loginGuard(c *Ctx) error {
 	return nil
 }
 
+func (s *Server) subjectGuard(kind, subject string) error {
+	sub := strings.ToLower(strings.TrimSpace(subject))
+	if sub == "" {
+		return nil
+	}
+	if s.acl.SubjectBlocked(kind + ":" + sub) {
+		return errf(http.StatusTooManyRequests, "too_many_attempts", "too many failed attempts; try again in 15 minutes")
+	}
+	return nil
+}
+
+// verifyUserTOTP checks a user's TOTP code and enforces replay protection by
+// requiring the matched 30s step to be strictly greater than last_totp_step.
+func (s *Server) verifyUserTOTP(u *store.User, code string, updateStep bool) (bool, string) {
+	ok, step := auth.CheckTOTPWithStep(u.MFASecret, code, time.Now())
+	if !ok {
+		return false, "bad TOTP code"
+	}
+	if step <= u.LastTOTPStep {
+		return false, "replayed TOTP code"
+	}
+	if updateStep {
+		res, err := s.db.Exec(`UPDATE users SET last_totp_step=? WHERE id=? AND last_totp_step<?`, step, u.ID, step)
+		if err != nil {
+			return false, "bad TOTP code"
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return false, "replayed TOTP code"
+		}
+		u.LastTOTPStep = step
+	}
+	return true, ""
+}
+
 // ---------- console users ----------
 
 type loginReq struct {
@@ -74,6 +120,9 @@ func (s *Server) hLogin(c *Ctx) error {
 	}
 	var req loginReq
 	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	if err := s.subjectGuard("user", req.Username); err != nil {
 		return err
 	}
 	u, err := s.db.UserByName(strings.TrimSpace(req.Username))
@@ -93,8 +142,8 @@ func (s *Server) hLogin(c *Ctx) error {
 		if req.TOTP == "" {
 			return errf(401, "mfa_required", "enter the code from your authenticator app")
 		}
-		if !auth.CheckTOTP(u.MFASecret, req.TOTP, time.Now()) {
-			s.loginRecord("user", u.ID, u.Username, c, false, "bad TOTP code", "password+totp")
+		if ok, reason := s.verifyUserTOTP(u, req.TOTP, true); !ok {
+			s.loginRecord("user", u.ID, u.Username, c, false, reason, "password+totp")
 			return errf(401, "invalid_mfa", "invalid authenticator code")
 		}
 	}
@@ -173,7 +222,7 @@ func (s *Server) hMFASetup(c *Ctx) error {
 		return conflict("MFA is already enabled; disable it first")
 	}
 	secret := auth.NewTOTPSecret()
-	if _, err := s.db.Exec(`UPDATE users SET mfa_secret=? WHERE id=?`, secret, c.P.User.ID); err != nil {
+	if _, err := s.db.Exec(`UPDATE users SET mfa_secret=?, last_totp_step=0 WHERE id=?`, secret, c.P.User.ID); err != nil {
 		return err
 	}
 	return c.OK(map[string]string{"secret": secret, "otpauth_uri": auth.TOTPURI(s.db.Settings().ConsoleName, c.P.User.Username, secret)})
@@ -193,7 +242,7 @@ func (s *Server) hMFAEnable(c *Ctx) error {
 	if u.MFASecret == "" {
 		return badRequest("call /auth/mfa/setup first")
 	}
-	if !auth.CheckTOTP(u.MFASecret, req.Code, time.Now()) {
+	if ok, _ := auth.CheckTOTPWithStep(u.MFASecret, req.Code, time.Now()); !ok {
 		return errf(400, "invalid_mfa", "invalid authenticator code")
 	}
 	_, err = s.db.Exec(`UPDATE users SET mfa_enabled=1 WHERE id=?`, u.ID)
@@ -214,10 +263,10 @@ func (s *Server) hMFADisable(c *Ctx) error {
 	if !c.P.User.MFAEnabled {
 		return badRequest("MFA is not enabled")
 	}
-	if !auth.CheckTOTP(c.P.User.MFASecret, req.Code, time.Now()) {
+	if ok, _ := s.verifyUserTOTP(c.P.User, req.Code, true); !ok {
 		return errf(400, "invalid_mfa", "invalid authenticator code")
 	}
-	_, err := s.db.Exec(`UPDATE users SET mfa_enabled=0, mfa_secret='' WHERE id=?`, c.P.User.ID)
+	_, err := s.db.Exec(`UPDATE users SET mfa_enabled=0, mfa_secret='', last_totp_step=0 WHERE id=?`, c.P.User.ID)
 	if err != nil {
 		return err
 	}
@@ -319,6 +368,9 @@ func (s *Server) hRegister(c *Ctx) error {
 		if !st.OpenRegistration {
 			return forbidden("self-registration is closed; ask an administrator for an enrollment token")
 		}
+		if err := s.subjectGuard("user", req.Username); err != nil {
+			return err
+		}
 		u, err := s.db.UserByName(req.Username)
 		hash := ""
 		if err == nil {
@@ -328,9 +380,11 @@ func (s *Server) hRegister(c *Ctx) error {
 			s.loginRecord("user", "", req.Username, c, false, "bad credentials (device registration)", "password")
 			return errf(401, "invalid_credentials", "invalid username or password")
 		}
-		if u.MFAEnabled && !auth.CheckTOTP(u.MFASecret, req.TOTP, time.Now()) {
-			s.loginRecord("user", u.ID, u.Username, c, false, "bad TOTP (device registration)", "password+totp")
-			return errf(401, "mfa_required", "valid authenticator code required")
+		if u.MFAEnabled {
+			if ok, reason := s.verifyUserTOTP(u, req.TOTP, true); !ok {
+				s.loginRecord("user", u.ID, u.Username, c, false, reason+" (device registration)", "password+totp")
+				return errf(401, "mfa_required", "valid authenticator code required")
+			}
 		}
 		d.UserID, d.Level = u.ID, st.DefaultLevel
 		d.Status = "pending"
@@ -362,6 +416,9 @@ func trimTo(s string, n int) string {
 }
 
 func (s *Server) hDeviceChallenge(c *Ctx) error {
+	if err := s.loginGuard(c); err != nil {
+		return err
+	}
 	var req struct {
 		DeviceID string `json:"device_id"`
 	}
@@ -370,6 +427,9 @@ func (s *Server) hDeviceChallenge(c *Ctx) error {
 	}
 	if req.DeviceID == "" {
 		return badRequest("device_id required")
+	}
+	if err := s.subjectGuard("device", req.DeviceID); err != nil {
+		return err
 	}
 	nonce := auth.RandomHex(24)
 	exp := time.Now().Add(2 * time.Minute)
@@ -390,6 +450,9 @@ func (s *Server) hDeviceLogin(c *Ctx) error {
 		Signature string `json:"signature"`
 	}
 	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	if err := s.subjectGuard("device", req.DeviceID); err != nil {
 		return err
 	}
 	var did string

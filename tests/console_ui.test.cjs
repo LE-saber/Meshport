@@ -97,3 +97,65 @@ test('console starts in English without a saved language preference', () => {
   a.initPrefs();
   assert.equal(a.ST.lang, 'en');
 });
+
+test('v0.2.0 console views expose groups, enroll tokens, temp blocks, sessions, audit, db check, and backup meta', () => {
+  const { a, scope } = app();
+  a.ST.page = 'devices';
+  a.D.devices = { items: [{ id: 'd1', did: 'DEV1', name: 'Phone', status: 'active', level: 'member', group_id: 'g1', has_key_backup: false, online: true }] };
+  a.D.groups = { items: [{ id: 'g1', name: 'Home', description: 'Home devices' }] };
+  a.D['enroll-tokens'] = { items: [{ id: 'e1', note: 'New phone', level: 'guest', uses_left: 1, expires_at: '2026-12-30T00:00:00Z' }] };
+  a.ST.overlay = 'drawer'; a.ST.drawerId = 'd1';
+  a.D.dev.d1 = { device: a.D.devices.items[0], connection: { ip: '1.2.3.4', since: '2026-12-25T00:00:00Z' }, logins: [{ ip: '1.2.3.4', success: true, at: '2026-12-25T01:00:00Z' }], grants: [{ level: 'member', duration: '7d', status: 'approved', created_at: '2026-12-25T01:00:00Z' }] };
+  let view = a.adminVals(a.T.pal(false, 'jade'));
+  assert.equal(view.groupRows.length, 1);
+  assert.equal(view.enrollRows.length, 1);
+  assert.equal(view.dv.recoverDisabled, 'true');
+  assert.equal(view.dv.hasConn, true);
+  assert.equal(view.dv.hasLogins, true);
+  assert.equal(view.dv.hasGrants, true);
+
+  a.ST.overlay = null; a.ST.page = 'security';
+  a.D['security/logins'] = { items: [], temp_blocks: [{ kind: 'ip', ip: '9.9.9.9', until: '2026-12-26T00:00:00Z' }, { kind: 'subject', subject: 'alice', until: '2026-12-26T00:00:00Z' }] };
+  a.D['security/sessions'] = { items: [{ kind: 'web', id: 's1', subject: 'admin', ip: '1.2.3.4', current: true, created_at: '2026-12-25T00:00:00Z' }] };
+  view = a.adminVals(a.T.pal(false, 'jade'));
+  assert.equal(view.tempBlockRows.length, 2);
+  assert.equal(view.sessionRows.length, 1);
+  assert.equal(view.sessionRows[0].current, true);
+
+  a.ST.page = 'monitor';
+  a.D.audit = { items: [{ actor: 'admin', action: 'device.updated', target_type: 'device', target_id: 'd1', ip: '1.2.3.4', at: '2026-12-25T02:00:00Z' }] };
+  view = a.adminVals(a.T.pal(false, 'jade'));
+  assert.equal(view.auditRows.length, 1);
+
+  a.ST.page = 'system';
+  a.D['system/db'] = { engine: 'SQLite 3', path: '/data/meshport.db', integrity: 'ok', rows: { devices: 1 } };
+  a.D['system/backups'] = { items: [{ id: 'b1', file: 'bak.db', kind: 'manual', size: 1024, sha256: 'abcdef1234567890', status: 'ok', created_at: '2026-12-25T00:00:00Z' }], schedule: { hour_utc: 3, keep: 14 } };
+  a.D['system/webhooks'] = { items: [{ id: 'w1', name: 'Ops', url: 'https://example.com/hook', events: ['alert.*'], enabled: true, fail_count: 2 }] };
+  view = a.adminVals(a.T.pal(false, 'jade'));
+  assert.equal(view.dbHasTables, true);
+  assert.equal(view.bkRows[0].hasMeta, true);
+  assert.equal(view.hookRows[0].hasFail, true);
+
+  assert.equal(scope.window.MP_ZH_CN.searchPh, '搜索设备、IP、用户…');
+  assert.equal(scope.window.MP_ZH_CN.memory, '内存');
+  assert.equal(scope.window.MP_ZH_CN.auditTrail, '审计日志');
+  assert.equal(a.T.accents().jade.bg, '#0E7C86');
+});
+
+test('FRP mapping modal preserves subdomain, multi-domain, secret key, and options', () => {
+  const { a } = app();
+  a.ST.page = 'frp';
+  a.D['frp/nodes'] = { items: [{ id: 'n1', name: 'main', public_addr: 'frp.example.com', subdomain_host: 'apps.example.com' }] };
+  a.D['frp/mappings'] = { items: [{ id: 'm1', name: 'web', device_id: 'd1', node_id: 'n1', proto: 'https', local_ip: '127.0.0.1', local_port: 8443, subdomain: 'dash', domains: ['a.example.com', 'b.example.com'], secret_key: 'sec-123', bandwidth_limit: '10MB', use_encryption: true, use_compression: true }] };
+  a.D.devices = { items: [{ id: 'd1', name: 'Server', status: 'active', level: 'member' }] };
+  let view = a.adminVals(a.T.pal(false, 'jade'));
+  view.mapRows[0].edit();
+  assert.equal(a.ST.mf.subdomain, 'dash');
+  assert.equal(a.ST.mf.domains, 'a.example.com, b.example.com');
+  assert.equal(a.ST.mf.bw, '10MB');
+  assert.equal(a.ST.mf.useCompression, true);
+  view = a.adminVals(a.T.pal(false, 'jade'));
+  assert.equal(view.mf.isWeb, true);
+  assert.equal(view.mf.subdomain, 'dash');
+  assert.equal(view.mf.domains, 'a.example.com, b.example.com');
+});

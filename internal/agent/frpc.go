@@ -3,9 +3,11 @@ package agent
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +26,20 @@ import (
 // frp.config push it fetches again and hot-reloads proxies; a changed common
 // section (server address, token) restarts that node's service.
 
+type proxyTarget struct {
+	typ       string
+	localIP   string
+	localPort int
+}
+
+type localProbe struct {
+	ok  bool
+	err string
+	at  time.Time
+}
+
+const localProbeTTL = 15 * time.Second
+
 type frpcService struct {
 	nodeID  string
 	node    string
@@ -32,6 +48,7 @@ type frpcService struct {
 	svc     *frpclient.Service
 	cancel  context.CancelFunc
 	proxies []string
+	targets map[string]proxyTarget
 	started time.Time
 	runErr  string
 }
@@ -41,12 +58,70 @@ type frpcManager struct {
 	mu      sync.Mutex
 	reload_ sync.Mutex
 	svcs    map[string]*frpcService
+	probeMu sync.Mutex
+	probes  map[string]localProbe
 	logOnce sync.Once
 	lastErr string
 }
 
 func newFRPCManager(a *Agent) *frpcManager {
-	return &frpcManager{a: a, svcs: map[string]*frpcService{}}
+	return &frpcManager{a: a, svcs: map[string]*frpcService{}, probes: map[string]localProbe{}}
+}
+
+// parseProxyTargets extracts proxy type, localIP and localPort from generated frpc.toml.
+func parseProxyTargets(toml string) map[string]proxyTarget {
+	out := map[string]proxyTarget{}
+	var inProxy bool
+	var name string
+	var cur proxyTarget
+	flush := func() {
+		if inProxy && name != "" {
+			if cur.localIP == "" {
+				cur.localIP = "127.0.0.1"
+			}
+			out[name] = cur
+		}
+		name = ""
+		cur = proxyTarget{}
+	}
+	for _, raw := range strings.Split(toml, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[[") {
+			flush()
+			inProxy = line == "[[proxies]]"
+			continue
+		}
+		if !inProxy {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		switch k {
+		case "name":
+			name = parseTOMLStr(v)
+		case "type":
+			cur.typ = parseTOMLStr(v)
+		case "localIP":
+			cur.localIP = parseTOMLStr(v)
+		case "localPort":
+			cur.localPort, _ = strconv.Atoi(v)
+		}
+	}
+	flush()
+	return out
+}
+
+func parseTOMLStr(v string) string {
+	if s, err := strconv.Unquote(v); err == nil {
+		return s
+	}
+	return strings.Trim(v, `"'`)
 }
 
 type frpcItem struct {
@@ -142,6 +217,7 @@ func (m *frpcManager) apply(it frpcItem) error {
 		names = append(names, p.GetBaseConfig().Name)
 	}
 	sort.Strings(names)
+	targets := parseProxyTargets(it.TOML)
 	common := splitCommon(it.TOML)
 
 	if cur != nil && cur.common == common && cur.svc != nil {
@@ -150,7 +226,7 @@ func (m *frpcManager) apply(it frpcItem) error {
 			return fmt.Errorf("熱重載失敗：%w", err)
 		}
 		m.mu.Lock()
-		cur.toml, cur.proxies = it.TOML, names
+		cur.toml, cur.proxies, cur.targets = it.TOML, names, targets
 		m.mu.Unlock()
 		m.a.log.Info("frpc reloaded", "node", it.Node, "proxies", len(names))
 		return nil
@@ -179,7 +255,7 @@ func (m *frpcManager) apply(it frpcItem) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(m.a.ctx)
-	s := &frpcService{nodeID: it.NodeID, node: it.Node, common: common, toml: it.TOML, svc: svc, cancel: cancel, proxies: names, started: time.Now()}
+	s := &frpcService{nodeID: it.NodeID, node: it.Node, common: common, toml: it.TOML, svc: svc, cancel: cancel, proxies: names, targets: targets, started: time.Now()}
 	m.mu.Lock()
 	m.svcs[it.NodeID] = s
 	m.mu.Unlock()
@@ -225,6 +301,8 @@ type FRPCProxyStatus struct {
 	Phase      string `json:"phase"` // running | wait start | start error | check failed | closed ...
 	Err        string `json:"err,omitempty"`
 	RemoteAddr string `json:"remote_addr,omitempty"`
+	LocalOK    *bool  `json:"local_ok,omitempty"`
+	LocalErr   string `json:"local_err,omitempty"`
 }
 
 type FRPCNodeStatus struct {
@@ -241,21 +319,102 @@ type FRPCStatus struct {
 	Nodes   []FRPCNodeStatus `json:"nodes"`
 }
 
+func (m *frpcManager) probeTarget(addr string) localProbe {
+	m.probeMu.Lock()
+	if p, ok := m.probes[addr]; ok && time.Since(p.at) < localProbeTTL {
+		m.probeMu.Unlock()
+		return p
+	}
+	m.probeMu.Unlock()
+	conn, err := net.DialTimeout("tcp", addr, 1500*time.Millisecond)
+	p := localProbe{ok: err == nil, at: time.Now()}
+	if err != nil {
+		p.err = err.Error()
+	} else {
+		_ = conn.Close()
+	}
+	m.probeMu.Lock()
+	m.probes[addr] = p
+	m.probeMu.Unlock()
+	return p
+}
+
 func (m *frpcManager) status() FRPCStatus {
+	type nodeSnap struct {
+		nodeID  string
+		node    string
+		started int64
+		runErr  string
+		proxies []FRPCProxyStatus
+		addrs   []string
+	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	st := FRPCStatus{Enabled: m.a.st.get().Settings.FRPC, Error: m.lastErr, Nodes: []FRPCNodeStatus{}}
+	snaps := make([]nodeSnap, 0, len(m.svcs))
 	for _, s := range m.svcs {
-		ns := FRPCNodeStatus{NodeID: s.nodeID, Node: s.node, Started: s.started.UnixMilli(), Error: s.runErr, Proxies: []FRPCProxyStatus{}}
+		ns := nodeSnap{nodeID: s.nodeID, node: s.node, started: s.started.UnixMilli(), runErr: s.runErr, proxies: make([]FRPCProxyStatus, 0, len(s.proxies)), addrs: make([]string, 0, len(s.proxies))}
 		exp := s.svc.StatusExporter()
 		for _, name := range s.proxies {
 			ps := FRPCProxyStatus{Name: name, Phase: "wait start"}
 			if ws, ok := exp.GetProxyStatus(name); ok && ws != nil {
 				ps.Type, ps.Phase, ps.Err, ps.RemoteAddr = ws.Type, ws.Phase, ws.Err, ws.RemoteAddr
 			}
-			ns.Proxies = append(ns.Proxies, ps)
+			addr := ""
+			if t, ok := s.targets[name]; ok {
+				if ps.Type == "" {
+					ps.Type = t.typ
+				}
+				if t.localPort > 0 && t.typ != "udp" {
+					addr = net.JoinHostPort(t.localIP, strconv.Itoa(t.localPort))
+				}
+			}
+			ns.proxies = append(ns.proxies, ps)
+			ns.addrs = append(ns.addrs, addr)
 		}
-		st.Nodes = append(st.Nodes, ns)
+		snaps = append(snaps, ns)
+	}
+	m.mu.Unlock()
+
+	// Probe unique TCP local targets concurrently (with 15s cache).
+	unique := map[string]struct{}{}
+	for _, ns := range snaps {
+		for _, addr := range ns.addrs {
+			if addr != "" {
+				unique[addr] = struct{}{}
+			}
+		}
+	}
+	results := make(map[string]localProbe, len(unique))
+	if len(unique) > 0 {
+		var rmu sync.Mutex
+		var wg sync.WaitGroup
+		for addr := range unique {
+			wg.Add(1)
+			go func(a string) {
+				defer wg.Done()
+				p := m.probeTarget(a)
+				rmu.Lock()
+				results[a] = p
+				rmu.Unlock()
+			}(addr)
+		}
+		wg.Wait()
+	}
+
+	for _, ns := range snaps {
+		for i, addr := range ns.addrs {
+			if addr == "" {
+				continue
+			}
+			if p, ok := results[addr]; ok {
+				okVal := p.ok
+				ns.proxies[i].LocalOK = &okVal
+				if !p.ok {
+					ns.proxies[i].LocalErr = p.err
+				}
+			}
+		}
+		st.Nodes = append(st.Nodes, FRPCNodeStatus{NodeID: ns.nodeID, Node: ns.node, Started: ns.started, Error: ns.runErr, Proxies: ns.proxies})
 	}
 	sort.Slice(st.Nodes, func(i, j int) bool { return st.Nodes[i].Node < st.Nodes[j].Node })
 	return st

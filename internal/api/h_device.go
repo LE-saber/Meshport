@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -192,6 +193,30 @@ func (s *Server) hReceipts(c *Ctx) error {
 	return c.Done()
 }
 
+func (s *Server) hDeleteQueuedMessage(c *Ctx) error {
+	id := c.Param("id")
+	var fromID, toID, status string
+	err := s.db.QueryRow(`SELECT from_id, to_id, status FROM messages WHERE id=?`, id).Scan(&fromID, &toID, &status)
+	if errors.Is(err, sql.ErrNoRows) || fromID != c.P.Device.ID {
+		return notFoundErr("message")
+	}
+	if err != nil {
+		return err
+	}
+	if status != "queued" {
+		return conflict("message is no longer queued")
+	}
+	res, err := s.db.Exec(`DELETE FROM messages WHERE id=? AND from_id=? AND status='queued'`, id, c.P.Device.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return conflict("message is no longer queued")
+	}
+	s.hub.ClearQueueInflight(toID, id)
+	return c.Done()
+}
+
 func protoToAPI(err error) error {
 	code, msg, ok := hub.ErrInfo(err)
 	if !ok {
@@ -307,8 +332,34 @@ func (s *Server) hCreateFile(c *Ctx) error {
 	}
 	id := store.NewID("file")
 	exp := time.Now().Add(time.Duration(st.FileRetentionHours) * time.Hour)
-	if _, err := s.db.Exec(`INSERT INTO files (id, from_id, to_id, name, size, sha256, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`,
+	maxTotalBytes := int64(st.RelayMaxTotalMB) << 20
+	if maxTotalBytes <= 0 {
+		maxTotalBytes = 10 << 30 // 10 GiB fallback
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var activeUploads int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM files WHERE from_id=? AND status='uploading'`, c.P.Device.ID).Scan(&activeUploads); err != nil {
+		return err
+	}
+	if activeUploads >= 8 {
+		return errf(429, "too_many_uploads", "too many concurrent uploads (max 8)")
+	}
+	var usedBytes int64
+	if err := tx.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM files WHERE status IN ('uploading','ready','downloaded')`).Scan(&usedBytes); err != nil {
+		return err
+	}
+	if usedBytes+req.Size > maxTotalBytes {
+		return errf(507, "quota_exceeded", "server relay storage quota exceeded")
+	}
+	if _, err := tx.Exec(`INSERT INTO files (id, from_id, to_id, name, size, sha256, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`,
 		id, c.P.Device.ID, to.ID, name, req.Size, strings.ToLower(req.SHA256), store.Now(), exp.Unix()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	f, _ := os.OpenFile(filepath.Join(s.filesDir(), id), os.O_CREATE|os.O_WRONLY, 0o600)

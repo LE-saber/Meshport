@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"meshport/internal/auth"
@@ -156,11 +158,42 @@ func (s *Server) hVersions(c *Ctx) error {
 	return c.Items(comps)
 }
 
+type dbCountsCacheEntry struct {
+	at     time.Time
+	counts map[string]int
+}
+
+var (
+	dbCountsMu    sync.Mutex
+	dbCountsCache = map[*store.DB]dbCountsCacheEntry{}
+)
+
 func (s *Server) hDBStatus(c *Ctx) error {
 	tables := []string{"devices", "users", "messages", "files", "comm_sessions", "mappings", "grants", "login_records", "audit_log", "logs", "metrics", "alerts", "failures"}
-	counts := map[string]int{}
-	for _, t := range tables {
-		counts[t] = s.db.Count(`SELECT COUNT(*) FROM ` + t)
+	forceCheck := c.Query("check") == "1"
+	var counts map[string]int
+	if !forceCheck {
+		dbCountsMu.Lock()
+		if entry, ok := dbCountsCache[s.db]; ok && time.Since(entry.at) < 15*time.Second {
+			counts = make(map[string]int, len(entry.counts))
+			for k, v := range entry.counts {
+				counts[k] = v
+			}
+		}
+		dbCountsMu.Unlock()
+	}
+	if counts == nil {
+		counts = make(map[string]int, len(tables))
+		for _, t := range tables {
+			counts[t] = s.db.Count(`SELECT COUNT(*) FROM ` + t)
+		}
+		cp := make(map[string]int, len(counts))
+		for k, v := range counts {
+			cp[k] = v
+		}
+		dbCountsMu.Lock()
+		dbCountsCache[s.db] = dbCountsCacheEntry{at: time.Now(), counts: cp}
+		dbCountsMu.Unlock()
 	}
 	var pages, pageSize, freelist int64
 	_ = s.db.QueryRow(`PRAGMA page_count`).Scan(&pages)
@@ -171,7 +204,7 @@ func (s *Server) hDBStatus(c *Ctx) error {
 		"size_bytes": fileSize(s.db.Path), "wal_bytes": fileSize(s.db.Path + "-wal"), "pages": pages, "page_size": pageSize, "free_pages": freelist,
 		"rows": counts,
 	}
-	if c.Query("check") == "1" {
+	if forceCheck {
 		var res string
 		_ = s.db.QueryRow(`PRAGMA quick_check`).Scan(&res)
 		out["integrity"] = res
@@ -326,12 +359,121 @@ type webhookReq struct {
 	Enabled *bool     `json:"enabled"`
 }
 
+// webhookAllowPrivate permits webhook delivery to private/loopback addresses.
+// It is false in production; unit tests using httptest.NewServer may opt in.
+var webhookAllowPrivate bool
+
+var webhookBlockedCIDRs = func() []*net.IPNet {
+	raw := []string{
+		"0.0.0.0/8",
+		"10.0.0.0/8",
+		"100.64.0.0/10",
+		"127.0.0.0/8",
+		"169.254.0.0/16",
+		"172.16.0.0/12",
+		"192.0.0.0/24",
+		"192.168.0.0/16",
+		"198.18.0.0/15",
+		"240.0.0.0/4",
+		"::1/128",
+		"fc00::/7",
+		"64:ff9b::/96",
+		"64:ff9b:1::/48",
+		"2002::/16",
+	}
+	nets := make([]*net.IPNet, 0, len(raw))
+	for _, s := range raw {
+		if _, n, err := net.ParseCIDR(s); err == nil {
+			nets = append(nets, n)
+		}
+	}
+	return nets
+}()
+
+func isBlockedWebhookIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	for _, n := range webhookBlockedCIDRs {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 func validWebhookURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return fmt.Errorf("url must be an absolute http(s) URL")
 	}
+	if webhookAllowPrivate {
+		return nil
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" {
+		return fmt.Errorf("url host is required")
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return fmt.Errorf("webhook URL must not target a private or loopback address")
+	}
+	if ip := net.ParseIP(host); ip != nil && isBlockedWebhookIP(ip) {
+		return fmt.Errorf("webhook URL must not target a private or loopback address")
+	}
 	return nil
+}
+
+func webhookHTTPClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 0}
+	tr := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if webhookAllowPrivate {
+				return dialer.DialContext(ctx, network, addr)
+			}
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			if len(ips) == 0 {
+				return nil, fmt.Errorf("no IP addresses found for %s", host)
+			}
+			for _, ipAddr := range ips {
+				if isBlockedWebhookIP(ipAddr.IP) {
+					return nil, fmt.Errorf("webhook target resolves to blocked IP address")
+				}
+			}
+			var lastErr error
+			for _, ipAddr := range ips {
+				conn, derr := dialer.DialContext(ctx, network, net.JoinHostPort(ipAddr.IP.String(), port))
+				if derr == nil {
+					return conn, nil
+				}
+				lastErr = derr
+			}
+			return nil, lastErr
+		},
+	}
+	return &http.Client{
+		Timeout:   8 * time.Second,
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return fmt.Errorf("stopped after 3 redirects")
+			}
+			return validWebhookURL(req.URL.String())
+		},
+	}
 }
 
 func (s *Server) hCreateWebhook(c *Ctx) error {
@@ -424,19 +566,51 @@ func (s *Server) hTestWebhook(c *Ctx) error {
 	return c.OK(map[string]any{"ok": true, "status": status})
 }
 
-// deliver POSTs one signed event; it records the outcome on the webhook row.
+func (s *Server) hWebhookDeliveries(c *Ctx) error {
+	id := c.Param("id")
+	if s.db.Count(`SELECT COUNT(*) FROM webhooks WHERE id=?`, id) == 0 {
+		return notFoundErr("webhook")
+	}
+	limit := c.QueryInt("limit", 100, 200)
+	rows, err := s.db.Query(`SELECT id, webhook_id, event_type, status, error, duration_ms, created_at FROM webhook_deliveries WHERE webhook_id=? ORDER BY id DESC LIMIT ?`, id, limit)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var did, durMS int64
+		var wid, evType, errStr string
+		var status int
+		var created store.Time
+		if err := rows.Scan(&did, &wid, &evType, &status, &errStr, &durMS, &created); err != nil {
+			return err
+		}
+		out = append(out, map[string]any{
+			"id": did, "webhook_id": wid, "event_type": evType, "status": status,
+			"error": errStr, "duration_ms": durMS, "created_at": created,
+		})
+	}
+	return c.Items(out)
+}
+
+// deliver POSTs one signed event; it records the outcome on the webhook row
+// and in webhook_deliveries (retaining the latest 200 rows per webhook).
 func (s *Server) deliver(id, u, secret string, ev events.Event) (int, error) {
 	body, _ := json.Marshal(map[string]any{"id": store.NewID("evt"), "type": ev.Type, "time": ev.Time, "data": ev.Data})
 	req, err := http.NewRequest("POST", u, bytes.NewReader(body))
 	if err != nil {
+		s.recordWebhookDelivery(id, ev.Type, 0, err.Error(), 0)
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "meshportd/"+Version)
 	req.Header.Set("X-Meshport-Event", ev.Type)
 	req.Header.Set("X-Meshport-Signature", auth.SignWebhook(secret, body, time.Now()))
-	client := &http.Client{Timeout: 8 * time.Second}
+	start := time.Now()
+	client := webhookHTTPClient()
 	resp, err := client.Do(req)
+	durationMS := time.Since(start).Milliseconds()
 	status := 0
 	if err == nil {
 		status = resp.StatusCode
@@ -446,12 +620,35 @@ func (s *Server) deliver(id, u, secret string, ev events.Event) (int, error) {
 			err = fmt.Errorf("HTTP %d", status)
 		}
 	}
+	errStr := ""
 	if err != nil {
-		_, _ = s.db.Exec(`UPDATE webhooks SET last_status=?, last_error=?, last_delivery_at=?, fail_count=fail_count+1 WHERE id=?`, status, err.Error(), store.Now(), id)
+		var ue *url.Error
+		if errors.As(err, &ue) && ue.Err != nil {
+			errStr = ue.Err.Error()
+		} else {
+			errStr = err.Error()
+		}
+		_, _ = s.db.Exec(`UPDATE webhooks SET last_status=?, last_error=?, last_delivery_at=?, fail_count=fail_count+1 WHERE id=?`, status, errStr, store.Now(), id)
+		var failCount int
+		if qerr := s.db.QueryRow(`SELECT fail_count FROM webhooks WHERE id=?`, id).Scan(&failCount); qerr == nil && failCount == 50 {
+			s.raiseAlert("warn", "system", "Webhook disabled after 50 consecutive failures: "+id, errStr, "webhook", "webhook-disabled:"+id)
+		}
 	} else {
 		_, _ = s.db.Exec(`UPDATE webhooks SET last_status=?, last_error='', last_delivery_at=?, fail_count=0 WHERE id=?`, status, store.Now(), id)
+		s.resolveAlerts("webhook-disabled:" + id)
 	}
+	s.recordWebhookDelivery(id, ev.Type, status, errStr, durationMS)
 	return status, err
+}
+
+func (s *Server) recordWebhookDelivery(webhookID, eventType string, status int, errStr string, durationMS int64) {
+	if len(errStr) > 500 {
+		errStr = errStr[:500]
+	}
+	_, _ = s.db.Exec(`INSERT INTO webhook_deliveries (webhook_id, event_type, status, error, duration_ms, created_at) VALUES (?,?,?,?,?,?)`,
+		webhookID, eventType, status, errStr, durationMS, store.Now())
+	_, _ = s.db.Exec(`DELETE FROM webhook_deliveries WHERE webhook_id=? AND id NOT IN (SELECT id FROM webhook_deliveries WHERE webhook_id=? ORDER BY id DESC LIMIT 200)`,
+		webhookID, webhookID)
 }
 
 // ---------- updates ----------
