@@ -58,21 +58,109 @@ func (s *Server) hLogins(c *Ctx) error {
 	}
 	blocks := []map[string]any{}
 	for ip, until := range s.acl.TempBlocks() {
-		blocks = append(blocks, map[string]any{"ip": ip, "until": until.UTC().Format(time.RFC3339)})
+		blocks = append(blocks, map[string]any{"kind": "ip", "ip": ip, "subject": ip, "until": until.UTC().Format(time.RFC3339)})
+	}
+	for subj, until := range s.acl.SubjectBlocks() {
+		blocks = append(blocks, map[string]any{"kind": "subject", "ip": "", "subject": subj, "until": until.UTC().Format(time.RFC3339)})
 	}
 	return c.OK(map[string]any{"items": out, "summary": summary, "temp_blocks": blocks})
 }
 
 func (s *Server) hUnblockIP(c *Ctx) error {
 	var req struct {
-		IP string `json:"ip"`
+		IP      string `json:"ip"`
+		Subject string `json:"subject"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return err
 	}
-	s.acl.Unblock(req.IP)
-	c.Audit("security.ip_unblocked", "ip", req.IP, nil)
+	if req.IP != "" {
+		s.acl.Unblock(req.IP)
+		c.Audit("security.ip_unblocked", "ip", req.IP, nil)
+	}
+	if req.Subject != "" {
+		s.acl.ClearSubjectFail(req.Subject)
+		c.Audit("security.subject_unblocked", "subject", req.Subject, nil)
+	}
 	return c.Done()
+}
+
+// ---------- active sessions ----------
+
+func (s *Server) hSecuritySessions(c *Ctx) error {
+	now := time.Now().Unix()
+	out := []map[string]any{}
+
+	wrows, err := s.db.Query(`SELECT w.id, w.user_id, COALESCE(u.username,''), w.ip, w.user_agent, w.created_at, w.last_seen_at, w.expires_at
+		FROM web_sessions w LEFT JOIN users u ON u.id=w.user_id WHERE w.expires_at >= ? ORDER BY w.last_seen_at DESC`, now)
+	if err != nil {
+		return err
+	}
+	for wrows.Next() {
+		var id, uid, username, ip, ua string
+		var created, lastSeen, exp store.Time
+		if err := wrows.Scan(&id, &uid, &username, &ip, &ua, &created, &lastSeen, &exp); err != nil {
+			wrows.Close()
+			return err
+		}
+		out = append(out, map[string]any{
+			"kind": "web", "id": id, "subject": username, "subject_id": uid,
+			"ip": ip, "user_agent": ua, "created_at": created, "last_seen_at": lastSeen,
+			"expires_at": exp, "current": id == c.P.Session,
+		})
+	}
+	wrows.Close()
+
+	drows, err := s.db.Query(`SELECT t.id, t.device_id, COALESCE(d.name, d.did, ''), t.ip, t.created_at, t.expires_at
+		FROM device_tokens t LEFT JOIN devices d ON d.id=t.device_id WHERE t.expires_at >= ? ORDER BY t.created_at DESC`, now)
+	if err != nil {
+		return err
+	}
+	for drows.Next() {
+		var id, did, name, ip string
+		var created, exp store.Time
+		if err := drows.Scan(&id, &did, &name, &ip, &created, &exp); err != nil {
+			drows.Close()
+			return err
+		}
+		out = append(out, map[string]any{
+			"kind": "device", "id": id, "subject": name, "subject_id": did,
+			"ip": ip, "user_agent": "", "created_at": created, "last_seen_at": store.Time{},
+			"expires_at": exp, "current": false,
+		})
+	}
+	drows.Close()
+
+	return c.Items(out)
+}
+
+func (s *Server) hRevokeSecuritySession(c *Ctx) error {
+	kind, id := c.Param("kind"), c.Param("id")
+	switch kind {
+	case "web":
+		res, err := s.db.Exec(`DELETE FROM web_sessions WHERE id=?`, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return notFoundErr("session")
+		}
+		c.Audit("security.session.revoked", "web_session", id, nil)
+		return c.Done()
+	case "device":
+		var deviceID string
+		if err := s.db.QueryRow(`SELECT device_id FROM device_tokens WHERE id=?`, id).Scan(&deviceID); err != nil {
+			return notFoundErr("device token")
+		}
+		if _, err := s.db.Exec(`DELETE FROM device_tokens WHERE id=?`, id); err != nil {
+			return err
+		}
+		s.hub.Kick(deviceID, "token revoked")
+		c.Audit("security.session.revoked", "device_token", id, map[string]string{"device_id": deviceID})
+		return c.Done()
+	default:
+		return badRequest("kind must be web or device")
+	}
 }
 
 // ---------- device keys ----------

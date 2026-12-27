@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -10,8 +11,10 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	stdpath "path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,14 +39,38 @@ import (
 // through the message relay. The receiver downloads with Range requests,
 // resuming at chunk boundaries after network errors.
 
-// SendFile queues a file from a local path.
+// SendFile queues a file (or directory, auto-zipped) from a local path.
 func (a *Agent) SendFile(peer, path, name, mode string, removeAfter bool) (Message, error) {
 	st, err := os.Stat(path)
-	if err != nil || st.IsDir() {
+	if err != nil {
 		return Message{}, errors.New("找不到檔案")
 	}
 	if a.peer(peer) == nil {
 		return Message{}, errors.New("找不到這台裝置，或無權傳送給它")
+	}
+	if st.IsDir() {
+		base := safeName(filepath.Base(path))
+		if name != "" {
+			base = strings.TrimSuffix(safeName(name), ".zip")
+		}
+		if base == "" {
+			base = "folder"
+		}
+		outDir := filepath.Join(a.opt.DataDir, "outbox", randHex(6))
+		if err := os.MkdirAll(outDir, 0o700); err != nil {
+			return Message{}, err
+		}
+		zipName := base + ".zip"
+		zipPath := filepath.Join(outDir, zipName)
+		if err := zipDirectoryExcluding(path, zipPath, a.opt.DataDir); err != nil {
+			_ = os.RemoveAll(outDir)
+			return Message{}, fmt.Errorf("資料夾打包失敗：%w", err)
+		}
+		path, name, removeAfter = zipPath, zipName, true
+		if st, err = os.Stat(path); err != nil {
+			_ = os.RemoveAll(outDir)
+			return Message{}, err
+		}
 	}
 	if !validMode(mode) {
 		mode = a.st.get().modeFor(peer)
@@ -67,7 +94,7 @@ func (a *Agent) SendFile(peer, path, name, mode string, removeAfter bool) (Messa
 	}
 	a.msgs.add(m)
 	a.events.publish("message", a.msgView(*m))
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 	return a.msgView(*m), nil
 }
 
@@ -113,9 +140,139 @@ func (a *Agent) progress(id string, done int64) {
 	}
 }
 
+// safeZipPath normalizes a relative archive path and prevents directory traversal.
+func safeZipPath(rel string) (string, bool) {
+	rel = strings.ReplaceAll(rel, "\\", "/")
+	// strip Windows drive letter prefix if present (e.g. "C:/foo")
+	if len(rel) >= 2 && rel[1] == ':' && ((rel[0] >= 'A' && rel[0] <= 'Z') || (rel[0] >= 'a' && rel[0] <= 'z')) {
+		rel = rel[2:]
+	}
+	parts := strings.Split(rel, "/")
+	cleanParts := make([]string, 0, len(parts))
+	for _, seg := range parts {
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		cleanParts = append(cleanParts, seg)
+	}
+	if len(cleanParts) == 0 {
+		return "", false
+	}
+	cleaned := strings.TrimPrefix(stdpath.Clean("/"+strings.Join(cleanParts, "/")), "/")
+	if cleaned == "" || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", false
+	}
+	return cleaned, true
+}
+
+func zipDirectory(srcDir, dstZip string) error {
+	return zipDirectoryExcluding(srcDir, dstZip, "")
+}
+
+func zipDirectoryExcluding(srcDir, dstZip, excludeDir string) error {
+	srcReal, err := filepath.EvalSymlinks(srcDir)
+	if err != nil {
+		return err
+	}
+	srcAbs, err := filepath.Abs(srcReal)
+	if err != nil {
+		return err
+	}
+	dstDirAbs, err := filepath.Abs(filepath.Dir(dstZip))
+	if err != nil {
+		return err
+	}
+	if r, rerr := filepath.EvalSymlinks(dstDirAbs); rerr == nil {
+		dstDirAbs = r
+	}
+	var excludeAbs string
+	if excludeDir != "" {
+		excludeAbs, err = filepath.Abs(excludeDir)
+		if err != nil {
+			return err
+		}
+		if r, rerr := filepath.EvalSymlinks(excludeAbs); rerr == nil {
+			excludeAbs = r
+		}
+	}
+	if sameOrChildPath(srcAbs, dstDirAbs) || (excludeAbs != "" && sameOrChildPath(srcAbs, excludeAbs)) {
+		return errors.New("cannot send Meshport data directory")
+	}
+	f, err := os.OpenFile(dstZip, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	dstInfo, _ := f.Stat()
+	zw := zip.NewWriter(f)
+	walkErr := filepath.WalkDir(srcAbs, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if pAbs, perr := filepath.Abs(p); perr == nil && (sameOrChildPath(pAbs, dstDirAbs) || (excludeAbs != "" && sameOrChildPath(pAbs, excludeAbs))) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			return err
+		}
+		if dstInfo != nil && os.SameFile(dstInfo, info) {
+			return nil
+		}
+		rel, err := filepath.Rel(srcAbs, p)
+		if err != nil {
+			return err
+		}
+		name, ok := safeZipPath(filepath.ToSlash(rel))
+		if !ok {
+			return nil
+		}
+		hdr, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		hdr.Name = name
+		hdr.Method = zip.Deflate
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			return err
+		}
+		src, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(w, src)
+		src.Close()
+		return copyErr
+	})
+	closeZipErr := zw.Close()
+	closeFileErr := f.Close()
+	if walkErr != nil {
+		return walkErr
+	}
+	if closeZipErr != nil {
+		return closeZipErr
+	}
+	return closeFileErr
+}
+
+func sameOrChildPath(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
 func (a *Agent) finishXfer(id, state, errMsg string) {
 	a.setXfer(id, func(t *Transfer) {
 		t.State, t.Error, t.Finished = state, errMsg, nowMS()
+		t.cancel = nil
 		if state == "done" {
 			t.Done, t.RateBps = t.Size, 0
 		}
@@ -127,6 +284,7 @@ func (a *Agent) finishXfer(id, state, errMsg string) {
 		outboxMu.Unlock()
 		if p != "" {
 			_ = os.Remove(p)
+			_ = os.Remove(filepath.Dir(p)) // clean temp outbox subdir when empty
 		}
 	}
 }
@@ -148,7 +306,21 @@ func (a *Agent) runFileSend(msgID string) {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
-	a.setXfer(tid, func(t *Transfer) { t.State, t.Error, t.Done, t.cancel = "running", "", 0, cancel })
+	a.setXfer(tid, func(t *Transfer) { t.State, t.Error, t.Done, t.cancel = "queued", "", 0, cancel })
+	select {
+	case a.sendSem <- struct{}{}:
+		defer func() { <-a.sendSem }()
+	case <-ctx.Done():
+		a.setMsg(msgID, func(m *Message) { m.Status, m.Error = "failed", "已取消" })
+		a.finishXfer(tid, "canceled", "")
+		return
+	}
+	if ctx.Err() != nil {
+		a.setMsg(msgID, func(m *Message) { m.Status, m.Error = "failed", "已取消" })
+		a.finishXfer(tid, "canceled", "")
+		return
+	}
+	a.setXfer(tid, func(t *Transfer) { t.State, t.Error, t.Done = "running", "", 0 })
 	a.setMsg(msgID, func(m *Message) { m.Status, m.Error = "sending", "" })
 	p := a.peerFresh(ctx, m.Peer)
 	if p == nil {
@@ -316,25 +488,20 @@ func (a *Agent) sendFileRelay(ctx context.Context, m Message, p *Peer) error {
 	if err != nil {
 		return err
 	}
-	// 1. encrypt to a temp file and hash the ciphertext
-	encPath := filepath.Join(a.opt.DataDir, "tmp", tid+".enc")
-	defer os.Remove(encPath)
+	// 1. streaming hash pass: compute ciphertext SHA-256 without writing a duplicate temp file
 	src, err := os.Open(m.Local)
 	if err != nil {
 		return err
 	}
-	dst, err := os.OpenFile(encPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		src.Close()
-		return err
-	}
 	h := sha256.New()
-	w := io.MultiWriter(dst, h)
-	err = fc.encryptStream(src, func(_ int64, ct []byte) error { _, e := w.Write(ct); return e })
+	err = fc.encryptStream(src, func(_ int64, ct []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, e := h.Write(ct)
+		return e
+	})
 	src.Close()
-	if cerr := dst.Close(); err == nil {
-		err = cerr
-	}
 	if err != nil {
 		return err
 	}
@@ -347,29 +514,49 @@ func (a *Agent) sendFileRelay(ctx context.Context, m Message, p *Peer) error {
 	if err := a.api(ctx, "POST", "/files", map[string]any{"to": p.ID, "name": tid + ".bin", "size": encSize, "sha256": hex.EncodeToString(h.Sum(nil))}, &created); err != nil {
 		return err
 	}
-	chunk := created.ChunkMax
-	if chunk <= 0 || chunk > 4<<20 {
-		chunk = 4 << 20
+	a.setXfer(tid, func(t *Transfer) { t.serverFileID = created.ID })
+	uploaded := false
+	relaySent := false
+	defer func() {
+		a.setXfer(tid, func(t *Transfer) { t.serverFileID = "" })
+		if !uploaded && !relaySent && created.ID != "" {
+			dctx, dcancel := context.WithTimeout(a.ctx, 10*time.Second)
+			if resp, derr := a.rawDo(dctx, "DELETE", "/files/"+created.ID, nil, nil); derr == nil {
+				resp.Body.Close()
+			}
+			dcancel()
+		}
+	}()
+	cipherChunk := int64(fileChunk + fc.aead.Overhead())
+	maxBytes := created.ChunkMax
+	if maxBytes <= 0 || maxBytes > 4<<20 {
+		maxBytes = 4 << 20
 	}
-	// 3. upload with resume
-	f, err := os.Open(encPath)
+	if aligned := (maxBytes / cipherChunk) * cipherChunk; aligned > 0 {
+		maxBytes = aligned
+	}
+	// 3. stream-encrypt chunks on the fly and upload with resume
+	f, err := os.Open(m.Local)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 	var off int64
-	buf := make([]byte, chunk)
+	buf := make([]byte, maxBytes)
 	failures := 0
 	for off < encSize {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		n, err := f.ReadAt(buf, off)
+		n, err := fc.readCipherRange(f, off, maxBytes, buf)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
 		newOff, complete, err := a.uploadChunk(ctx, created.ID, off, buf[:n])
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			var ae *client.APIError
 			if errors.As(err, &ae) && ae.Code == "checksum_mismatch" {
 				return errors.New("上傳內容校驗失敗")
@@ -407,10 +594,14 @@ func (a *Agent) sendFileRelay(ctx context.Context, m Message, p *Peer) error {
 	if mode == proto.ModeP2P {
 		return errors.New("僅 P2P 模式不可使用伺服器中繼")
 	}
+	// Mark relaySent before sending so a lost ack never deletes a blob
+	// referenced by a committed (and deduplicated) file-ref message.
+	relaySent = true
 	a.sendViaRelay(ctx, m.ID, p.ID, mode, "file-ref", body)
 	if mm, _ := a.msgs.get(m.ID); mm.Status == "failed" || mm.Status == "pending" {
 		return errors.New(mm.Error)
 	}
+	uploaded = true
 	return nil
 }
 
@@ -506,8 +697,13 @@ func (a *Agent) uploadOffset(ctx context.Context, id string) (int64, error) {
 // ---------- receiving ----------
 
 type incomingP2P struct {
-	msgID string
-	ref   *FileRef
+	msgID    string
+	ref      *FileRef
+	ctx      context.Context
+	cancel   context.CancelFunc
+	mu       sync.Mutex
+	dc       *webrtc.DataChannel
+	canceled bool
 }
 
 func (a *Agent) startFileReceive(msgID, from string, ref *FileRef, l *link) {
@@ -526,13 +722,35 @@ func (a *Agent) startFileReceive(msgID, from string, ref *FileRef, l *link) {
 			a.finishXfer(ref.TID, "failed", "P2P 連線不存在")
 			return
 		}
+		rctx, rcancel := context.WithCancel(a.ctx)
+		inc := &incomingP2P{msgID: msgID, ref: ref, ctx: rctx, cancel: rcancel}
 		l.mu.Lock()
-		l.recv[ref.TID] = &incomingP2P{msgID: msgID, ref: ref}
+		l.recv[ref.TID] = inc
 		l.mu.Unlock()
+		var once sync.Once
+		a.setXfer(ref.TID, func(t *Transfer) {
+			t.cancel = func() {
+				once.Do(func() {
+					inc.mu.Lock()
+					inc.canceled = true
+					dc := inc.dc
+					inc.mu.Unlock()
+					rcancel()
+					if dc != nil {
+						_ = dc.Close()
+					}
+					l.mu.Lock()
+					delete(l.recv, ref.TID)
+					l.mu.Unlock()
+					go a.sendControl(from, &Envelope{V: 1, K: "reject", IDs: []string{ref.TID}}, l)
+					a.finishXfer(ref.TID, "canceled", "")
+				})
+			}
+		})
 		a.sendControl(from, &Envelope{V: 1, K: "accept", IDs: []string{ref.TID}}, l)
 		return
 	}
-	go a.downloadRelay(msgID, from, ref)
+	a.spawnBG(func() { a.downloadRelay(msgID, from, ref) })
 }
 
 // onFileChannel handles an incoming "f:<tid>" data channel.
@@ -545,8 +763,17 @@ func (a *Agent) onFileChannel(l *link, dc *webrtc.DataChannel) {
 		dc.Close()
 		return
 	}
+	inc.mu.Lock()
+	if inc.canceled {
+		inc.mu.Unlock()
+		dc.Close()
+		return
+	}
+	inc.dc = dc
+	inc.mu.Unlock()
 	sink, err := a.newFileSink(inc.ref)
 	if err != nil {
+		inc.cancel()
 		a.finishXfer(tid, "failed", err.Error())
 		dc.Close()
 		return
@@ -554,7 +781,7 @@ func (a *Agent) onFileChannel(l *link, dc *webrtc.DataChannel) {
 	var mu sync.Mutex
 	finished := false
 	var done int64
-	finish := func(errMsg string) {
+	finish := func(state, errMsg string) {
 		mu.Lock()
 		if finished {
 			mu.Unlock()
@@ -562,12 +789,13 @@ func (a *Agent) onFileChannel(l *link, dc *webrtc.DataChannel) {
 		}
 		finished = true
 		mu.Unlock()
+		inc.cancel()
 		l.mu.Lock()
 		delete(l.recv, tid)
 		l.mu.Unlock()
-		if errMsg != "" {
+		if state != "done" {
 			sink.abort()
-			a.finishXfer(tid, "failed", errMsg)
+			a.finishXfer(tid, state, errMsg)
 			return
 		}
 		final, err := sink.commit(a.st.get().Settings.DownloadDir)
@@ -580,21 +808,26 @@ func (a *Agent) onFileChannel(l *link, dc *webrtc.DataChannel) {
 		go func() { time.Sleep(time.Second); dc.Close() }()
 	}
 	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
+		if inc.ctx.Err() != nil {
+			finish("canceled", "")
+			dc.Close()
+			return
+		}
 		if msg.IsString {
 			if string(msg.Data) == "end" {
 				if !sink.dw.complete() {
-					finish("檔案不完整")
+					finish("failed", "檔案不完整")
 				} else if sink.sum() != strings.ToLower(inc.ref.SHA256) {
-					finish("檔案校驗失敗")
+					finish("failed", "檔案校驗失敗")
 				} else {
-					finish("")
+					finish("done", "")
 				}
 			}
 			return
 		}
 		l.addBytes(len(msg.Data))
 		if _, err := sink.dw.Write(msg.Data); err != nil {
-			finish(err.Error())
+			finish("failed", err.Error())
 			dc.Close()
 			return
 		}
@@ -604,7 +837,13 @@ func (a *Agent) onFileChannel(l *link, dc *webrtc.DataChannel) {
 		}
 		a.progress(tid, done)
 	})
-	dc.OnClose(func() { finish("傳輸中斷") })
+	dc.OnClose(func() {
+		if inc.ctx.Err() != nil {
+			finish("canceled", "")
+			return
+		}
+		finish("failed", "傳輸中斷")
+	})
 }
 
 // fileSink decrypts into a .part file in the download folder.

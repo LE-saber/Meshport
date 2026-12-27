@@ -6,8 +6,15 @@
     <string name="service_text">Keep encrypted connections and FRP mappings active</string>
     <string name="action_quit">Quit</string>
     <string name="starting">Starting…</string>
+    <string name="status_online">Connected · %1$s</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_offline">Offline, retrying automatically</string>
+    <string name="status_pending">Awaiting administrator approval</string>
+    <string name="status_setup">Not set up, tap to open</string>
+    <string name="status_disabled">Device disabled</string>
     <string name="saved_to">Saved to Downloads: %1$s</string>
     <string name="save_failed">Save failed: %1$s</string>
+    <string name="open_file_failed">Unable to open file: %1$s</string>
     <string name="start_failed">Core startup failed: %1$s</string>
     <string name="scan_enrollment">Scan the Meshport enrollment QR code from your administrator</string>
 </resources>

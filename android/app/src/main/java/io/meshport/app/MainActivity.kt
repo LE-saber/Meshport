@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,11 +29,14 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -40,6 +44,7 @@ import java.net.URL
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private lateinit var progress: ProgressBar
     private lateinit var message: TextView
@@ -72,6 +77,27 @@ class MainActivity : ComponentActivity() {
                 })
             }
         }
+
+        @JavascriptInterface
+        fun setSystemTheme(isDark: Boolean, bgHex: String) {
+            if (!BG_HEX_REGEX.matches(bgHex)) return
+            runOnUiThread {
+                if (!isCore(web.url)) return@runOnUiThread
+                val color = Color.parseColor(bgHex)
+                root.setBackgroundColor(color)
+                web.setBackgroundColor(color)
+                if (Build.VERSION.SDK_INT < 35) {
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = color
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = color
+                }
+                WindowInsetsControllerCompat(window, root).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+        }
     }
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -91,8 +117,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(this)
-        web = WebView(this)
+        val initialBg = ContextCompat.getColor(this, R.color.bg)
+        root = FrameLayout(this).apply { setBackgroundColor(initialBg) }
+        web = WebView(this).apply { setBackgroundColor(initialBg) }
         progress = ProgressBar(this)
         message = TextView(this).apply { setPadding(48, 48, 48, 48); visibility = View.GONE }
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -148,7 +175,15 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                if (isCore(web.url)) {
+                    web.evaluateJavascript("(window.MeshportBack ? window.MeshportBack() : 'exit')") { result ->
+                        if (result != "\"handled\"") {
+                            if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                        }
+                    }
+                } else {
+                    if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                }
             }
         })
 
@@ -203,10 +238,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Decodes RFC 5987 percent-encoded UTF-8 without turning '+' into spaces. */
+    private fun percentDecodeUtf8(raw: String): String {
+        val out = ByteArrayOutputStream(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '%' && i + 2 < raw.length) {
+                val hi = raw[i + 1].digitToIntOrNull(16)
+                val lo = raw[i + 2].digitToIntOrNull(16)
+                if (hi != null && lo != null) {
+                    out.write((hi shl 4) or lo)
+                    i += 3
+                    continue
+                }
+            }
+            val bytes = ch.toString().toByteArray(Charsets.UTF_8)
+            out.write(bytes)
+            i++
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun sanitizeFileName(raw: String): String {
+        val leaf = raw.replace('\\', '/').substringAfterLast('/')
+        val cleaned = leaf.map { ch ->
+            if (ch.code < 0x20 || ch in "/\\:*?\"<>|") '_' else ch
+        }.joinToString("").trim().trimEnd('.')
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "" else cleaned
+    }
+
+    private fun parseDownloadFileName(url: String, contentDisposition: String?, mimetype: String?): String {
+        if (!contentDisposition.isNullOrBlank()) {
+            RFC5987_FILENAME.find(contentDisposition)?.groupValues?.getOrNull(1)?.let { encoded ->
+                val decoded = sanitizeFileName(percentDecodeUtf8(encoded.trim()))
+                if (decoded.isNotEmpty()) return decoded
+            }
+            PLAIN_FILENAME.find(contentDisposition)?.let { match ->
+                val raw = match.groupValues[1].ifEmpty { match.groupValues[2] }.trim()
+                val cleaned = sanitizeFileName(raw)
+                if (cleaned.isNotEmpty()) return cleaned
+            }
+        }
+        val guessed = sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype))
+        return guessed.ifEmpty { "download" }
+    }
+
     /** Copies a file served by the local core into the public Downloads folder. */
     private fun saveDownload(url: String, contentDisposition: String?, mimetype: String?) {
         val cookie = CookieManager.getInstance().getCookie(url)
-        val name = URLUtil.guessFileName(url, contentDisposition, mimetype)
+        val name = parseDownloadFileName(url, contentDisposition, mimetype)
         Thread {
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
@@ -235,5 +316,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         @Volatile var visible = false
+        private val BG_HEX_REGEX = Regex("^#[0-9a-fA-F]{6}$")
+        private val RFC5987_FILENAME = Regex("""filename\*\s*=\s*utf-8'[^']*'([^;\r\n]+)""", RegexOption.IGNORE_CASE)
+        private val PLAIN_FILENAME = Regex("""filename\s*=\s*(?:"([^"\r\n]+)"|([^;\r\n]+))""", RegexOption.IGNORE_CASE)
     }
 }

@@ -15,6 +15,7 @@ type Settings struct {
 	MFARequired          bool   `json:"mfa_required"`          // panel users must enroll MFA
 	RelayEnabled         bool   `json:"relay_enabled"`         // allow server relay for messages/files
 	RelayMaxFileMB       int    `json:"relay_max_file_mb"`
+	RelayMaxTotalMB      int    `json:"relay_max_total_mb"`
 	MessageRetentionDays int    `json:"message_retention_days"` // queued/delivered relay messages
 	FileRetentionHours   int    `json:"file_retention_hours"`
 	LogRetentionDays     int    `json:"log_retention_days"`
@@ -40,6 +41,7 @@ func DefaultSettings() Settings {
 		MFARequired:          false,
 		RelayEnabled:         true,
 		RelayMaxFileMB:       2048,
+		RelayMaxTotalMB:      10240,
 		MessageRetentionDays: 30,
 		FileRetentionHours:   72,
 		LogRetentionDays:     14,
@@ -80,7 +82,7 @@ func (s Settings) Validate() error {
 		return fmt.Errorf("unknown accent")
 	case !in(s.Language, "zh-TW", "zh-CN", "ja", "en"):
 		return fmt.Errorf("language must be zh-TW, zh-CN, ja or en")
-	case s.RelayMaxFileMB < 1 || s.MessageRetentionDays < 1 || s.LogRetentionDays < 1 || s.FileRetentionHours < 1:
+	case s.RelayMaxFileMB < 1 || s.RelayMaxTotalMB < 1 || s.MessageRetentionDays < 1 || s.LogRetentionDays < 1 || s.FileRetentionHours < 1:
 		return fmt.Errorf("retention and size limits must be positive")
 	case s.BackupHour < -1 || s.BackupHour > 23 || s.BackupKeep < 1:
 		return fmt.Errorf("backup_hour must be -1..23 and backup_keep >= 1")

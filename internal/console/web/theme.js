@@ -6,7 +6,7 @@
   window.MP_THEME = {
   accents() {
     return {
-      jade: { bg: '#0E7C66', tl: '#0B6B58', td: '#5FD6B8' },
+      jade: { bg: '#0E7C86', tl: '#0B6770', td: '#5CD6D0' },
       terracotta: { bg: '#B4532A', tl: '#9C4321', td: '#F0A07E' },
       rose: { bg: '#B83B5E', tl: '#A3304F', td: '#F28FAB' },
       olive: { bg: '#5E6B1F', tl: '#4F5A17', td: '#C3D27A' },
@@ -36,37 +36,41 @@
   basePal(dark) {
     if (dark) {
       return {
-        bg: '#0B0D0F', orbA: 'rgba(18, 163, 131, 0.16)', orbC: 'rgba(245, 158, 11, 0.07)',
+        bg: '#0B1216', orbA: 'rgba(14, 124, 134, 0.18)', orbC: 'rgba(11, 63, 86, 0.16)',
         glass: 'rgba(255, 255, 255, 0.05)', stroke: 'rgba(255, 255, 255, 0.10)', hair: 'rgba(255, 255, 255, 0.07)',
-        sheet: 'rgba(20, 23, 27, 0.94)', tile: 'rgba(255, 255, 255, 0.08)',
-        text: '#EEF1F3', muted: '#A8AEB5', faint: '#8E949B',
-        ok: '#5FD6B8', okDot: '#2CC79F', okSoft: 'rgba(44, 199, 159, 0.14)',
+        sheet: 'rgba(20, 29, 34, 0.96)', popover: '#18252C', tile: 'rgba(255, 255, 255, 0.08)',
+        text: '#E8F0F2', muted: '#9BAAB3', faint: '#7D8E98',
+        ok: '#5CD6D0', okDot: '#2CC79F', okSoft: 'rgba(44, 199, 159, 0.14)',
         warn: '#F6B556', warnDot: '#F59E0B', warnSoft: 'rgba(245, 158, 11, 0.16)',
-        crit: '#FF8A7A', critDot: '#FF6B5E', critSoft: 'rgba(255, 90, 70, 0.15)', critBg: '#C4321F', abnRow: 'rgba(255, 90, 70, 0.05)',
-        s1: '#14A07F', s2: '#C2801C',
-        shadow: '0 10px 30px rgba(0, 0, 0, 0.30)',
+        crit: '#FF8A8F', critDot: '#FF6B5E', critSoft: 'rgba(255, 90, 70, 0.15)', critBg: '#C4321F', abnRow: 'rgba(255, 90, 70, 0.05)',
+        s1: '#5CD6D0', s2: '#C97A0A',
+        shadow: '0 10px 30px rgba(0, 0, 0, 0.34)',
+        popShadow: '0 0 0 1px rgba(255, 255, 255, 0.06), 0 16px 40px rgba(0, 0, 0, 0.48)',
         segBg: 'rgba(255, 255, 255, 0.06)', segOn: 'rgba(255, 255, 255, 0.16)', segShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-        input: 'rgba(255, 255, 255, 0.05)', field: 'rgba(255, 255, 255, 0.12)', dash: 'rgba(255, 255, 255, 0.35)',
-        scrim: 'rgba(0, 0, 0, 0.55)', swOff: 'rgba(255, 255, 255, 0.20)',
-        toastBg: 'rgba(238, 242, 248, 0.94)', toastFg: '#0D1321',
+        input: 'rgba(255, 255, 255, 0.05)', field: '#5F717C', dash: 'rgba(255, 255, 255, 0.35)',
+        optHover: '#20313A', optSel: '#17434A', optSelFg: '#E8F0F2',
+        scrim: 'rgba(5, 12, 16, 0.56)', swOff: 'rgba(255, 255, 255, 0.20)',
+        toastBg: 'rgba(232, 240, 242, 0.96)', toastFg: '#0B1216',
         logBg: 'rgba(0, 0, 0, 0.38)', logText: '#D7DCE0', logDim: '#7C848C', logSrc: '#9CC9BD'
       };
     }
     return {
-      bg: '#FFFFFF', orbA: 'transparent', orbC: 'transparent',
-      glass: 'rgba(255, 255, 255, 0.78)', stroke: 'rgba(17, 24, 28, 0.08)', hair: 'rgba(17, 24, 28, 0.07)',
-      sheet: 'rgba(255, 255, 255, 0.94)', tile: '#F3F4F5',
-      text: '#111418', muted: '#555B62', faint: '#6B7178',
-      ok: '#0B6B58', okDot: '#12A383', okSoft: 'rgba(18, 163, 131, 0.11)',
-      warn: '#9A4A05', warnDot: '#D97706', warnSoft: 'rgba(245, 158, 11, 0.14)',
-      crit: '#B4261A', critDot: '#E5484D', critSoft: 'rgba(220, 38, 38, 0.08)', critBg: '#B4261A', abnRow: 'rgba(220, 38, 38, 0.035)',
-      s1: '#12A383', s2: '#D97706',
-      shadow: '0 1px 2px rgba(17, 24, 28, 0.04), 0 8px 24px rgba(17, 24, 28, 0.06)',
-      segBg: 'rgba(17, 24, 28, 0.05)', segOn: '#FFFFFF', segShadow: '0 1px 3px rgba(17, 24, 28, 0.14)',
-      input: '#FFFFFF', field: 'rgba(17, 24, 28, 0.12)', dash: 'rgba(17, 24, 28, 0.30)',
-      scrim: 'rgba(17, 24, 28, 0.28)', swOff: 'rgba(17, 24, 28, 0.16)',
-      toastBg: 'rgba(17, 20, 24, 0.92)', toastFg: '#FFFFFF',
-      logBg: '#0F1215', logText: '#D7DCE0', logDim: '#7C848C', logSrc: '#9CC9BD'
+      bg: '#F4F7F8', orbA: 'transparent', orbC: 'transparent',
+      glass: 'rgba(255, 255, 255, 0.86)', stroke: '#DDE4E8', hair: '#DDE4E8',
+      sheet: 'rgba(255, 255, 255, 0.96)', popover: '#FFFFFF', tile: '#EDF3F4',
+      text: '#0F1B22', muted: '#55646F', faint: '#6B7885',
+      ok: '#0B6770', okDot: '#0E7C86', okSoft: 'rgba(14, 124, 134, 0.11)',
+      warn: '#9A4A05', warnDot: '#C97A0A', warnSoft: 'rgba(201, 122, 10, 0.14)',
+      crit: '#C2303A', critDot: '#C2303A', critSoft: 'rgba(194, 48, 58, 0.09)', critBg: '#C2303A', abnRow: 'rgba(194, 48, 58, 0.035)',
+      s1: '#0E7C86', s2: '#C97A0A',
+      shadow: '0 1px 2px rgba(15, 27, 34, 0.05), 0 8px 24px rgba(15, 27, 34, 0.06)',
+      popShadow: '0 1px 2px rgba(15, 27, 34, 0.08), 0 12px 32px rgba(15, 27, 34, 0.16)',
+      segBg: 'rgba(15, 27, 34, 0.05)', segOn: '#FFFFFF', segShadow: '0 1px 3px rgba(15, 27, 34, 0.14)',
+      input: '#FFFFFF', field: '#7C8A94', dash: 'rgba(15, 27, 34, 0.30)',
+      optHover: '#EDF3F4', optSel: '#DDF1F1', optSelFg: '#0B3F56',
+      scrim: 'rgba(5, 12, 16, 0.52)', swOff: 'rgba(15, 27, 34, 0.18)',
+      toastBg: 'rgba(15, 27, 34, 0.94)', toastFg: '#FFFFFF',
+      logBg: '#0F1B22', logText: '#E8F0F2', logDim: '#7D8E98', logSrc: '#5CD6D0'
     };
   },
 
@@ -113,10 +117,19 @@
       database: 'M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3z M21 12c0 1.66-4 3-9 3s-9-1.34-9-3 M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5',
       link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
       book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20 M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
-      eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+      eye: 'M2.5 12C4.5 8 8 5.5 12 5.5s7.5 2.5 9.5 6.5c-2 4-5.5 6.5-9.5 6.5S4.5 16 2.5 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+      eyeOff: 'M9.9 5.8A9.6 9.6 0 0 1 12 5.5c4 0 7.5 2.5 9.5 6.5a13 13 0 0 1-2.6 3.5 M5.2 8.2A13 13 0 0 0 2.5 12c2 4 5.5 6.5 9.5 6.5a9.6 9.6 0 0 0 2.8-.4 M9.9 9.9a3 3 0 0 0 4.2 4.2 M4 4l16 16',
       arrowR: 'M5 12h14 M12 5l7 7-7 7',
       lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4',
-      pause: 'M6 4h4v16H6z M14 4h4v16h-4z'
+      pause: 'M6.5 5h3.5v14H6.5z M14 5h3.5v14H14z',
+      logout: 'M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10 M9.5 12H20 M16 8l4 4-4 4',
+      terminal: 'M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z M7 9l3 3-3 3 M12.5 15H17',
+      users: 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z M2.5 20a6.5 6.5 0 0 1 13 0 M15.5 4.8a3.5 3.5 0 0 1 0 6.4 M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
+      sessions: 'M3 10.5A2.5 2.5 0 0 1 5.5 8h9A2.5 2.5 0 0 1 17 10.5v7a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 17.5z M3 12h14 M7 4.5h11.5A2.5 2.5 0 0 1 21 7v9',
+      chevronDown: 'M6 9l6 6 6-6',
+      clock: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0z M12 7v5l3.5 2',
+      filter: 'M4 5h16l-6.25 7.5V18l-3.5 2v-7.5z',
+      history: 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3.5 2'
     };
   },
 

@@ -32,7 +32,7 @@ const fileChunk = 32 << 10
 // Envelope is the plaintext inside every sealed message.
 type Envelope struct {
 	V    int      `json:"v"`
-	K    string   `json:"k"` // text | file | ack | read | accept | reject
+	K    string   `json:"k"` // text | file | ack | read | accept | reject | recall
 	MID  string   `json:"mid,omitempty"`
 	TS   int64    `json:"ts,omitempty"`
 	Text string   `json:"text,omitempty"`
@@ -203,6 +203,57 @@ func (fc *fileCipher) encryptStream(r io.Reader, emit func(i int64, ct []byte) e
 		}
 	}
 	return nil
+}
+
+// readCipherRange deterministically encrypts the ciphertext byte range
+// [off, off+maxLen) directly from plaintext reader r without temp files.
+func (fc *fileCipher) readCipherRange(r io.ReaderAt, off, maxLen int64, dst []byte) (int, error) {
+	total := fc.cipherSize()
+	if off >= total {
+		return 0, io.EOF
+	}
+	if maxLen <= 0 {
+		return 0, nil
+	}
+	want := total - off
+	if want > maxLen {
+		want = maxLen
+	}
+	cipherChunk := int64(fileChunk + fc.aead.Overhead())
+	ptBuf := make([]byte, fileChunk)
+	out := dst[:0]
+	cur := off
+	chunks := fc.chunks()
+	for int64(len(out)) < want {
+		ci := cur / cipherChunk
+		inChunk := cur % cipherChunk
+		plainOff := ci * fileChunk
+		plainLen := int64(fileChunk)
+		if ci == chunks-1 {
+			plainLen = fc.size - plainOff
+		}
+		if plainLen > 0 {
+			n, err := r.ReadAt(ptBuf[:plainLen], plainOff)
+			if int64(n) < plainLen {
+				if err != nil && !errors.Is(err, io.EOF) {
+					return len(out), err
+				}
+				return len(out), io.ErrUnexpectedEOF
+			}
+			if err != nil && !errors.Is(err, io.EOF) {
+				return len(out), err
+			}
+		}
+		ct := fc.sealChunk(ci, ptBuf[:plainLen])
+		avail := ct[inChunk:]
+		rem := want - int64(len(out))
+		if int64(len(avail)) > rem {
+			avail = avail[:rem]
+		}
+		out = append(out, avail...)
+		cur += int64(len(avail))
+	}
+	return len(out), nil
 }
 
 // decryptWriter accepts ciphertext bytes in any split and writes plaintext.

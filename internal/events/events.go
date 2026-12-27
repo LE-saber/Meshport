@@ -16,33 +16,51 @@ type Event struct {
 	Data any       `json:"data"`
 }
 
+type subscriber struct {
+	ch      chan Event
+	filters []string
+}
+
 type Bus struct {
 	mu   sync.RWMutex
 	next int
-	subs map[int]chan Event
+	subs map[int]subscriber
 }
 
-func NewBus() *Bus { return &Bus{subs: map[int]chan Event{}} }
+func NewBus() *Bus { return &Bus{subs: map[int]subscriber{}} }
 
 // Publish never blocks: slow subscribers lose events.
 func (b *Bus) Publish(typ string, data any) {
 	ev := Event{Type: typ, Time: time.Now().UTC(), Data: data}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	for _, ch := range b.subs {
+	for _, sub := range b.subs {
+		if len(sub.filters) > 0 && !Match(sub.filters, typ) {
+			continue
+		}
 		select {
-		case ch <- ev:
+		case sub.ch <- ev:
 		default:
 		}
 	}
 }
 
 func (b *Bus) Subscribe(buf int) (<-chan Event, func()) {
+	return b.SubscribeFiltered(buf)
+}
+
+// SubscribeFiltered returns a channel that only receives events matching one of
+// filters (using Match semantics). An empty filter list receives all events.
+func (b *Bus) SubscribeFiltered(buf int, filters ...string) (<-chan Event, func()) {
 	ch := make(chan Event, buf)
+	var f []string
+	if len(filters) > 0 {
+		f = append([]string(nil), filters...)
+	}
 	b.mu.Lock()
 	id := b.next
 	b.next++
-	b.subs[id] = ch
+	b.subs[id] = subscriber{ch: ch, filters: f}
 	b.mu.Unlock()
 	var once sync.Once
 	return ch, func() {

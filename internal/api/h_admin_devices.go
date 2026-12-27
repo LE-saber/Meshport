@@ -47,19 +47,30 @@ func (s *Server) hAdminDevices(c *Ctx) error {
 		list = out
 	}
 	counts := map[string]int{"all": 0, "online": 0, "offline": 0, "disabled": 0, "pending": 0, "banned": 0}
-	all, _ := s.db.Devices(store.DeviceFilter{})
 	online := s.hub.OnlineIDs()
-	for _, d := range all {
-		counts["all"]++
-		switch {
-		case d.Status != "active":
-			counts[d.Status]++
-		case online[d.ID]:
-			counts["online"]++
-		default:
-			counts["offline"]++
+	activeCount := 0
+	rows, err := s.db.Query(`SELECT status, COUNT(*) FROM devices GROUP BY status`)
+	if err == nil {
+		for rows.Next() {
+			var st string
+			var n int
+			if rows.Scan(&st, &n) == nil {
+				counts["all"] += n
+				if st == "active" {
+					activeCount = n
+				} else {
+					counts[st] += n
+				}
+			}
 		}
+		rows.Close()
 	}
+	onlineActive := len(online)
+	if onlineActive > activeCount {
+		onlineActive = activeCount
+	}
+	counts["online"] = onlineActive
+	counts["offline"] = activeCount - onlineActive
 	return c.OK(map[string]any{"items": list, "counts": counts})
 }
 
@@ -417,22 +428,32 @@ func (s *Server) hUsers(c *Ctx) error {
 	if err != nil {
 		return err
 	}
+	byUser := map[string]map[string]int{}
+	rows, err := s.db.Query(`SELECT user_id, level, COUNT(*) FROM devices WHERE user_id IS NOT NULL GROUP BY user_id, level`)
+	if err == nil {
+		for rows.Next() {
+			var uid, l string
+			var n int
+			if rows.Scan(&uid, &l, &n) == nil {
+				if byUser[uid] == nil {
+					byUser[uid] = map[string]int{}
+				}
+				byUser[uid][l] = n
+			}
+		}
+		rows.Close()
+	}
 	out := []userView{}
 	for _, u := range users {
-		v := userView{User: u, Levels: map[string]int{}}
-		rows, err := s.db.Query(`SELECT level, COUNT(*) FROM devices WHERE user_id=? GROUP BY level`, u.ID)
-		if err == nil {
-			for rows.Next() {
-				var l string
-				var n int
-				if rows.Scan(&l, &n) == nil {
-					v.Levels[l] = n
-					v.Devices += n
-				}
-			}
-			rows.Close()
+		levels := byUser[u.ID]
+		if levels == nil {
+			levels = map[string]int{}
 		}
-		out = append(out, v)
+		total := 0
+		for _, n := range levels {
+			total += n
+		}
+		out = append(out, userView{User: u, Devices: total, Levels: levels})
 	}
 	return c.Items(out)
 }

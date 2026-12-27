@@ -3,8 +3,13 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <solid android:color="#2F6FED" />
+            <solid android:color="#151A22" />
         </shape>
     </item>
-    <item android:drawable="@drawable/ic_launcher_foreground" />
+    <item
+        android:insetLeft="-12%"
+        android:insetRight="-12%"
+        android:insetTop="-12%"
+        android:insetBottom="-12%"
+        android:drawable="@drawable/ic_launcher_foreground" />
 </layer-list>

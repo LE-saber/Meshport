@@ -6,8 +6,15 @@
     <string name="service_text">保持加密連線與 FRP 映射</string>
     <string name="action_quit">結束</string>
     <string name="starting">正在啟動…</string>
+    <string name="status_online">已連線 · %1$s</string>
+    <string name="status_connecting">連線中…</string>
+    <string name="status_offline">離線，稍後自動重試</string>
+    <string name="status_pending">等待管理員核准</string>
+    <string name="status_setup">尚未設定，點此開啟</string>
+    <string name="status_disabled">裝置已被停用</string>
     <string name="saved_to">已儲存到「下載」：%1$s</string>
     <string name="save_failed">儲存失敗：%1$s</string>
+    <string name="open_file_failed">無法開啟檔案：%1$s</string>
     <string name="start_failed">核心啟動失敗：%1$s</string>
     <string name="scan_enrollment">掃描管理員提供的 Meshport 註冊二維碼</string>
 </resources>

@@ -109,6 +109,8 @@ type link struct {
 	delivered   int
 	waiters     map[string]chan string
 	recv        map[string]*incomingP2P
+	discTimer   *time.Timer
+	restarting  bool
 
 	ready     chan struct{}
 	done      chan struct{}
@@ -258,7 +260,13 @@ func (lm *linkManager) onSignal(s proto.Signal) {
 		lm.mu.Lock()
 		cur := lm.links[s.From]
 		if cur != nil && cur.sid == s.Session {
+			cur.mu.Lock()
+			canRestart := cur.state == "up" || cur.state == "nego"
+			cur.mu.Unlock()
 			lm.mu.Unlock()
+			if canRestart {
+				go cur.onRestartOffer(s.Data)
+			}
 			return
 		}
 		if cur != nil {
@@ -377,13 +385,20 @@ func (l *link) newPC(ctx context.Context) (*webrtc.PeerConnection, error) {
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		switch s {
 		case webrtc.PeerConnectionStateConnected:
+			l.stopDiscTimer()
+			l.mu.Lock()
+			l.restarting = false
+			l.mu.Unlock()
 			l.updatePath()
 			l.report("")
 		case webrtc.PeerConnectionStateDisconnected:
 			l.report("")
+			l.onDisconnected()
 		case webrtc.PeerConnectionStateFailed:
+			l.stopDiscTimer()
 			l.close("ICE 連線失敗", true, true)
 		case webrtc.PeerConnectionStateClosed:
+			l.stopDiscTimer()
 			l.close("連線已關閉", false, false)
 		}
 	})
@@ -460,6 +475,106 @@ func (l *link) accept(data json.RawMessage) {
 	}
 	l.signal("answer", answer)
 	l.flushLocalCandidates()
+}
+
+func (l *link) stopDiscTimer() {
+	l.mu.Lock()
+	t := l.discTimer
+	l.discTimer = nil
+	l.mu.Unlock()
+	if t != nil {
+		t.Stop()
+	}
+}
+
+func (l *link) onDisconnected() {
+	l.mu.Lock()
+	if l.discTimer != nil || l.state == "closed" || l.state == "fail" {
+		l.mu.Unlock()
+		return
+	}
+	l.discTimer = time.AfterFunc(5*time.Second, func() {
+		l.mu.Lock()
+		l.discTimer = nil
+		pc := l.pc
+		state := l.state
+		initiator := l.initiator
+		restarting := l.restarting
+		l.mu.Unlock()
+		if pc == nil || state == "closed" || state == "fail" || pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
+			return
+		}
+		if initiator && !restarting && l.lm.a.currentConn() != nil {
+			l.tryICERestart()
+			return
+		}
+		l.close("P2P 連線中斷", true, true)
+	})
+	l.mu.Unlock()
+}
+
+func (l *link) tryICERestart() {
+	l.mu.Lock()
+	if l.restarting || l.pc == nil || l.state == "closed" || l.state == "fail" {
+		l.mu.Unlock()
+		return
+	}
+	l.restarting = true
+	pc := l.pc
+	l.mu.Unlock()
+	offer, err := pc.CreateOffer(&webrtc.OfferOptions{ICERestart: true})
+	if err == nil {
+		err = pc.SetLocalDescription(offer)
+	}
+	if err != nil {
+		l.close("ICE 重新協商失敗："+err.Error(), true, true)
+		return
+	}
+	l.lm.a.log.Info("p2p ice restart", "peer", l.peer, "sid", l.sid)
+	l.signal("offer", offer)
+	l.mu.Lock()
+	if l.discTimer != nil {
+		l.discTimer.Stop()
+	}
+	l.discTimer = time.AfterFunc(10*time.Second, func() {
+		l.mu.Lock()
+		l.discTimer = nil
+		pc := l.pc
+		state := l.state
+		l.mu.Unlock()
+		if pc == nil || state == "closed" || state == "fail" || pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
+			return
+		}
+		l.close("ICE 重新協商逾時", true, true)
+	})
+	l.mu.Unlock()
+}
+
+func (l *link) onRestartOffer(data json.RawMessage) {
+	l.mu.Lock()
+	pc := l.pc
+	state := l.state
+	l.mu.Unlock()
+	if pc == nil || state == "closed" || state == "fail" {
+		return
+	}
+	var offer webrtc.SessionDescription
+	if err := json.Unmarshal(data, &offer); err != nil {
+		return
+	}
+	if err := pc.SetRemoteDescription(offer); err != nil {
+		l.close("ICE 重連套用 offer 失敗："+err.Error(), true, true)
+		return
+	}
+	ans, err := pc.CreateAnswer(nil)
+	if err == nil {
+		err = pc.SetLocalDescription(ans)
+	}
+	if err != nil {
+		l.close("ICE 重連建立 answer 失敗："+err.Error(), true, true)
+		return
+	}
+	l.signal("answer", ans)
 }
 
 func (l *link) onAnswer(data json.RawMessage) {
@@ -680,9 +795,14 @@ func (l *link) close(reason string, failed, sendBye bool) {
 		}
 		l.reason = reason
 		pc := l.pc
+		dt := l.discTimer
+		l.discTimer = nil
 		waiters := l.waiters
 		l.waiters = map[string]chan string{}
 		l.mu.Unlock()
+		if dt != nil {
+			dt.Stop()
+		}
 		for _, ch := range waiters {
 			select {
 			case ch <- "closed":

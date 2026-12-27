@@ -1,22 +1,365 @@
-/* Meshport console – base rules only. All component styling lives in
-   admin.tpl.html (the approved design) and is applied by dc.js. */
-html, body { margin: 0; padding: 0; }
-body { background: #FFFFFF; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-@media (prefers-color-scheme: dark) { body { background: #0B0D0F; } }
-button, input, select, textarea { font: inherit; }
-button:focus-visible, a:focus-visible, [role="switch"]:focus-visible { outline: 2px solid #12A383; outline-offset: 2px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #12A383; outline-offset: -1px; }
-[aria-disabled="true"] { cursor: default !important; }
-input::placeholder, textarea::placeholder { color: #8E949B; }
-.boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(18, 163, 131, 0.2); border-top-color: #12A383; animation: mp-spin 0.8s linear infinite; }
-@keyframes mp-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* Meshport console – base rules, semantic variables, responsive fixes,
+   and CSP-safe custom select component. */
+:root {
+  --mp-bg: #F4F7F8;
+  --mp-surface: #FFFFFF;
+  --mp-popover: #FFFFFF;
+  --mp-text: #0F1B22;
+  --mp-muted: #55646F;
+  --mp-faint: #6B7885;
+  --mp-divider: #DDE4E8;
+  --mp-control-border: #7C8A94;
+  --mp-accent: #0E7C86;
+  --mp-accent-bg: #0E7C86;
+  --mp-on-accent: #FFFFFF;
+  --mp-option-hover: #EDF3F4;
+  --mp-option-selected: #DDF1F1;
+  --mp-option-selected-text: #0B3F56;
+  --mp-danger: #C2303A;
+  --mp-scrim: rgba(5, 12, 16, 0.52);
+  --mp-pop-shadow: 0 1px 2px rgba(15, 27, 34, 0.08), 0 12px 32px rgba(15, 27, 34, 0.16);
+  --mp-sheet-shadow: 0 -8px 32px rgba(0, 0, 0, 0.24);
+  --mp-focus: #0E7C86;
+}
 
-/* Phones: the design's sidebar wraps above the page; keep it compact. */
+html, body { margin: 0; padding: 0; }
+body { background: var(--mp-bg); color: var(--mp-text); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: hidden; }
+@media (prefers-color-scheme: dark) {
+  body { background: #0B1216; }
+}
+button, input, select, textarea { font: inherit; }
+button:focus-visible, a:focus-visible, [role="switch"]:focus-visible, [role="combobox"]:focus-visible { outline: 2px solid var(--mp-focus); outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--mp-focus); outline-offset: -1px; }
+[aria-disabled="true"], button:disabled { cursor: not-allowed !important; opacity: 0.52; }
+.mp-cselect-btn[disabled], .mp-cselect-btn[aria-disabled="true"] {
+  background: var(--mp-surface);
+  color: var(--mp-muted);
+  opacity: 1;
+  cursor: not-allowed !important;
+}
+input::placeholder, textarea::placeholder { color: var(--mp-faint); }
+.boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(14, 124, 134, 0.22); border-top-color: var(--mp-accent); animation: mp-spin 0.8s linear infinite; }
+@keyframes mp-spin { to { transform: rotate(360deg); } }
+
+/* Clear search button */
+.mp-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mp-muted);
+  cursor: pointer;
+}
+.mp-search-clear:hover {
+  background: var(--mp-option-hover);
+  color: var(--mp-text);
+}
+
+/* Smooth scrolling for tables and log viewer */
+.mp-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.mp-table-scroll > div { min-width: 100%; }
+
+/* Inline semantic helpers */
+.mp-aside { box-sizing: border-box; }
+.mp-aside-spacer { flex: 1; }
+.mp-aside-srv { min-width: 0; }
+.mp-aside-controls { display: flex; gap: 8px; }
+.mp-badge-row { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mp-inline-err { color: var(--mp-danger); font-size: 12px; }
+.mp-inline-muted { color: var(--mp-muted); font-size: 12px; }
+.mp-mono-wrap { font-family: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+
+/* ---------------- CSP-Safe Custom Select ---------------- */
+.mp-cselect {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 120px;
+}
+.mp-cselect-compact {
+  display: inline-block;
+  width: auto;
+  min-width: 132px;
+}
+.mp-cselect-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mp-control-border);
+  background: var(--mp-surface);
+  color: var(--mp-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.mp-cselect-compact .mp-cselect-btn {
+  height: 36px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.mp-cselect-btn:hover:not([disabled]):not([aria-disabled="true"]) {
+  border-color: var(--mp-accent);
+}
+.mp-cselect-btn[aria-expanded="true"] {
+  border-color: var(--mp-accent);
+}
+.mp-cselect-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-cselect-label-empty {
+  color: var(--mp-muted);
+}
+.mp-cselect-chev {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--mp-muted);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.mp-cselect-btn[aria-expanded="true"] .mp-cselect-chev {
+  transform: rotate(180deg);
+  color: var(--mp-accent);
+}
+
+/* Portal scrim (mobile only) */
+.mp-cselect-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--mp-scrim);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.mp-cselect-scrim.is-open { opacity: 1; }
+
+/* Desktop popover */
+.mp-cselect-menu {
+  position: fixed;
+  z-index: 1010;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: 320px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--mp-divider);
+  background: var(--mp-popover);
+  color: var(--mp-text);
+  box-shadow: var(--mp-pop-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+  transform-origin: top center;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition: opacity 140ms cubic-bezier(0.2, 0, 0, 1), transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.mp-cselect-menu.is-flipped {
+  transform-origin: bottom center;
+  transform: translateY(4px) scale(0.98);
+}
+.mp-cselect-menu.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Mobile bottom sheet (<= 720px) */
+.mp-cselect-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1010;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: min(75dvh, 560px);
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--mp-divider);
+  background: var(--mp-popover);
+  color: var(--mp-text);
+  box-shadow: var(--mp-sheet-shadow);
+  transform: translateY(100%);
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mp-cselect-sheet.is-open {
+  transform: translateY(0);
+}
+.mp-cselect-handle {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 999px;
+  background: var(--mp-divider);
+  flex: none;
+}
+.mp-cselect-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 4px 6px;
+  font-size: 16px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--mp-divider);
+  margin-bottom: 6px;
+  flex: none;
+}
+
+.mp-cselect-search-wrap {
+  padding: 2px 2px 6px;
+  flex: none;
+}
+.mp-cselect-search {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mp-divider);
+  background: var(--mp-surface);
+  color: var(--mp-text);
+  font-size: 13.5px;
+  outline: none;
+}
+.mp-cselect-search:focus {
+  border-color: var(--mp-accent);
+}
+
+.mp-cselect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+.mp-cselect-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mp-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.mp-cselect-sheet .mp-cselect-opt {
+  min-height: 48px;
+  padding: 12px;
+  font-size: 16px;
+}
+.mp-cselect-opt:hover, .mp-cselect-opt.is-active {
+  background: var(--mp-option-hover);
+}
+.mp-cselect-opt[aria-selected="true"] {
+  background: var(--mp-option-selected);
+  color: var(--mp-option-selected-text);
+  font-weight: 600;
+}
+.mp-cselect-opt-label {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.mp-cselect-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--mp-accent);
+}
+.mp-cselect-sheet .mp-cselect-check {
+  width: 20px;
+  height: 20px;
+}
+.mp-cselect-empty {
+  padding: 14px 10px;
+  font-size: 13px;
+  color: var(--mp-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mp-cselect-menu { backdrop-filter: none; }
+}
+
+/* Phones: sidebar wraps above the page; keep server card & update banner reachable. */
 @media (max-width: 720px) {
-  #app aside { flex-basis: 100% !important; padding: 14px 12px 12px !important; gap: 12px !important; }
-  #app aside > nav > button { flex: 1 1 calc(50% - 3px) !important; height: 38px !important; padding: 0 10px !important; gap: 8px !important; font-size: 13.5px !important; }
-  #app aside > :nth-child(3), #app aside > :nth-child(4) { display: none !important; }
-  #app main { padding: 14px 14px 28px !important; }
+  #app aside.mp-aside {
+    flex-basis: 100% !important;
+    padding: 14px 12px 12px !important;
+    gap: 10px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--mp-divider) !important;
+  }
+  #app aside.mp-aside > nav > button {
+    flex: 1 1 calc(50% - 3px) !important;
+    height: 38px !important;
+    padding: 0 10px !important;
+    gap: 8px !important;
+    font-size: 13.5px !important;
+  }
+  #app aside.mp-aside > .mp-aside-spacer {
+    display: none !important;
+  }
+  #app aside.mp-aside > .mp-aside-srv {
+    padding: 10px 12px !important;
+  }
+  #app aside.mp-aside > .mp-aside-controls {
+    width: 100% !important;
+  }
+  #app main {
+    padding: 14px 14px 28px !important;
+    max-width: 100vw;
+    box-sizing: border-box;
+  }
+  .mp-cselect-btn {
+    height: 48px;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .mp-cselect-compact .mp-cselect-btn {
+    height: 40px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .mp-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }

@@ -158,6 +158,9 @@ func run(args []string) error {
 	}
 	openView := func(fragment string) {
 		if a != nil {
+			// On Windows, openWindow focuses an existing visible app window instead of
+			// spawning a duplicate; navigating an already-open window to #settings
+			// would require an agent.Navigate event hook.
 			if err := openWindow(a.LoginURL()+fragment, filepath.Join(c.data, "webview")); err != nil {
 				fmt.Fprintln(os.Stderr, "open window:", err)
 			}

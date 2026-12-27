@@ -373,4 +373,40 @@ BEGIN UPDATE devices SET encrypted_backup='' WHERE id=NEW.id; END;`,
 );
 CREATE TRIGGER invalidate_move AFTER UPDATE OF pubkey,box_pubkey,status,encrypted_backup,level,user_id,group_id ON devices
 BEGIN DELETE FROM device_moves WHERE device_id=NEW.id; END;`,
+	// 5: v0.2.0 indexes, TOTP replay protection, FRP traffic baselines, webhook deliveries
+	`
+CREATE INDEX IF NOT EXISTS files_to_status ON files(to_id, status);
+CREATE INDEX IF NOT EXISTS files_from ON files(from_id);
+CREATE INDEX IF NOT EXISTS files_expires ON files(expires_at);
+CREATE INDEX IF NOT EXISTS mappings_node ON mappings(node_id);
+CREATE INDEX IF NOT EXISTS mappings_device_status ON mappings(device_id, status);
+CREATE INDEX IF NOT EXISTS alerts_dedup ON alerts(dedup_key);
+CREATE INDEX IF NOT EXISTS devices_group ON devices(group_id);
+CREATE INDEX IF NOT EXISTS devices_status ON devices(status);
+CREATE INDEX IF NOT EXISTS devices_pubkey ON devices(pubkey);
+CREATE INDEX IF NOT EXISTS grants_target_status ON grants(target_id, status);
+CREATE INDEX IF NOT EXISTS grants_requester ON grants(requester_id);
+CREATE INDEX IF NOT EXISTS device_challenges_expires ON device_challenges(expires_at);
+CREATE INDEX IF NOT EXISTS device_tokens_device ON device_tokens(device_id);
+CREATE INDEX IF NOT EXISTS web_sessions_user ON web_sessions(user_id);
+CREATE INDEX IF NOT EXISTS web_sessions_expires ON web_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS messages_from_client ON messages(from_id, client_id) WHERE client_id != '';
+
+ALTER TABLE users ADD COLUMN last_totp_step INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mappings ADD COLUMN base_traffic_in INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mappings ADD COLUMN base_traffic_out INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mappings ADD COLUMN last_today_in INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mappings ADD COLUMN last_today_out INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  webhook_id  TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+  event_type  TEXT NOT NULL,
+  status      INTEGER NOT NULL DEFAULT 0,
+  error       TEXT NOT NULL DEFAULT '',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS webhook_deliveries_wh_created ON webhook_deliveries(webhook_id, created_at);
+`,
 }

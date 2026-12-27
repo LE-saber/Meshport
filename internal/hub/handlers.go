@@ -142,14 +142,31 @@ func (h *Hub) relayMessage(from *store.Device, m *proto.MsgSend) (*proto.MsgAck,
 	if err != nil {
 		return nil, err
 	}
+	cid := trim(m.ClientID, 100)
 	ct := m.ContentType
 	if ct == "" {
 		ct = "text"
 	}
 	msg := proto.Message{ID: store.NewID("msg"), From: from.ID, To: to.ID, Mode: m.Mode, ContentType: trim(ct, 100), Body: m.Body, CreatedAt: time.Now().Unix()}
-	if _, err := h.db.Exec(`INSERT INTO messages (id, client_id, from_id, to_id, mode, content_type, body, size, status, created_at) VALUES (?,?,?,?,?,?,?,?,'queued',?)`,
-		msg.ID, trim(m.ClientID, 100), msg.From, msg.To, msg.Mode, msg.ContentType, msg.Body, len(msg.Body), msg.CreatedAt); err != nil {
-		return nil, err
+	if cid != "" {
+		h.msgDedupMu.Lock()
+		var existID, existStatus string
+		err := h.db.QueryRow(`SELECT id, status FROM messages WHERE from_id=? AND client_id=? AND client_id != '' AND to_id=? AND status IN ('queued','delivered','read') ORDER BY created_at DESC LIMIT 1`, from.ID, cid, to.ID).Scan(&existID, &existStatus)
+		if err == nil {
+			h.msgDedupMu.Unlock()
+			return &proto.MsgAck{ClientID: m.ClientID, ID: existID, Status: existStatus}, nil
+		}
+		_, err = h.db.Exec(`INSERT INTO messages (id, client_id, from_id, to_id, mode, content_type, body, size, status, created_at) VALUES (?,?,?,?,?,?,?,?,'queued',?)`,
+			msg.ID, cid, msg.From, msg.To, msg.Mode, msg.ContentType, msg.Body, len(msg.Body), msg.CreatedAt)
+		h.msgDedupMu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if _, err := h.db.Exec(`INSERT INTO messages (id, client_id, from_id, to_id, mode, content_type, body, size, status, created_at) VALUES (?,?,?,?,?,?,?,?,'queued',?)`,
+			msg.ID, cid, msg.From, msg.To, msg.Mode, msg.ContentType, msg.Body, len(msg.Body), msg.CreatedAt); err != nil {
+			return nil, err
+		}
 	}
 	h.RelayBytes.Add(int64(len(m.Body)))
 	h.touchRelaySession(from.ID, to.ID, m.Mode, m.Session, "sent")
@@ -160,10 +177,17 @@ func (h *Hub) relayMessage(from *store.Device, m *proto.MsgSend) (*proto.MsgAck,
 	return &proto.MsgAck{ClientID: m.ClientID, ID: msg.ID, Status: status}, nil
 }
 
-// flushQueue delivers queued relay messages to a device that just connected.
+// flushQueue delivers queued relay messages to a device in batches of 50 so
+// large offline backlogs never overflow the per-connection send buffer.
 func (h *Hub) flushQueue(c *Conn) {
-	rows, err := h.db.Query(`SELECT id, from_id, to_id, mode, content_type, body, created_at FROM messages WHERE to_id=? AND status='queued' ORDER BY created_at, rowid LIMIT 1000`, c.device.ID)
+	c.qmu.Lock()
+	if len(c.qInflight) > 0 {
+		c.qmu.Unlock()
+		return
+	}
+	rows, err := h.db.Query(`SELECT id, from_id, to_id, mode, content_type, body, created_at FROM messages WHERE to_id=? AND status='queued' ORDER BY created_at, rowid LIMIT 50`, c.device.ID)
 	if err != nil {
+		c.qmu.Unlock()
 		h.log.Error("queue query failed", "err", err)
 		return
 	}
@@ -175,8 +199,21 @@ func (h *Hub) flushQueue(c *Conn) {
 		}
 	}
 	rows.Close()
+	c.qHasMore = len(list) == 50
 	for _, m := range list {
-		c.write(proto.TMsgNew, "", m)
+		c.qInflight[m.ID] = true
+	}
+	sendFiles := !c.qFilesSent
+	c.qFilesSent = true
+	c.qmu.Unlock()
+
+	for _, m := range list {
+		if !c.write(proto.TMsgNew, "", m) {
+			return
+		}
+	}
+	if !sendFiles {
+		return
 	}
 	// relay files waiting for this device
 	frows, err := h.db.Query(`SELECT id, from_id, name, size, sha256 FROM files WHERE to_id=? AND status='ready'`, c.device.ID)
@@ -192,7 +229,9 @@ func (h *Hub) flushQueue(c *Conn) {
 	}
 	frows.Close()
 	for _, o := range offers {
-		c.write(proto.TFileOffer, "", o)
+		if !c.write(proto.TFileOffer, "", o) {
+			return
+		}
 	}
 }
 
@@ -200,6 +239,16 @@ func (h *Hub) flushQueue(c *Conn) {
 func (h *Hub) receipt(by *store.Device, ids []string, kind string) {
 	now := time.Now().Unix()
 	bySender := map[string][]string{}
+	h.mu.RLock()
+	conn := h.conns[by.ID]
+	h.mu.RUnlock()
+	if conn != nil {
+		conn.qmu.Lock()
+		for _, id := range ids {
+			delete(conn.qInflight, id)
+		}
+		conn.qmu.Unlock()
+	}
 	for _, id := range ids {
 		var from, status string
 		err := h.db.QueryRow(`SELECT from_id, status FROM messages WHERE id=? AND to_id=?`, id, by.ID).Scan(&from, &status)
@@ -222,6 +271,14 @@ func (h *Hub) receipt(by *store.Device, ids []string, kind string) {
 	}
 	for sender, list := range bySender {
 		h.Send(sender, proto.TMsgReceipt, proto.Receipt{IDs: list, Kind: kind, By: by.ID})
+	}
+	if conn != nil {
+		conn.qmu.Lock()
+		next := conn.qHasMore && len(conn.qInflight) == 0
+		conn.qmu.Unlock()
+		if next {
+			h.flushQueue(conn)
+		}
 	}
 }
 

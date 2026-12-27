@@ -78,7 +78,18 @@ rep('min-height: 900px; overflow: hidden;', 'min-height: 100vh; overflow: hidden
 rep('<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 900px">',
     '<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 100vh">')
 
-# ---- sidebar: real server card
+# ---- brand mark & sidebar: Lattice Gate + real server card + semantic mobile classes
+rep('<aside style="', '<aside class="mp-aside" style="')
+rep('<div style="width: 36px; height: 36px; flex: none; border-radius: 11px; background: #0E7C66; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(14, 124, 102, 0.24)">\n'
+    '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" role="img" aria-label="Meshport logo"><path d="M5.5 19v-7.5a6.5 6.5 0 0 1 13 0V19" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"></path><circle cx="5.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="18.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="12" cy="13" r="2.4" fill="#FFC24B"></circle></svg>\n'
+    '</div>',
+    '<div style="width: 36px; height: 36px; flex: none; border-radius: 11px; background: {{c.accentBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px {{c.glow}}">\n'
+    '<svg width="24" height="24" viewBox="0 0 64 64" fill="none" role="img" aria-label="Meshport logo"><polygon points="30.42,10.11 12.25,28.28 12.25,20.60" fill="currentColor" opacity="0.58"></polygon><polygon points="51.75,35.72 51.75,43.40 33.58,53.89" fill="currentColor" opacity="0.58"></polygon><polygon points="33.58,10.11 51.75,20.60 51.75,28.28" fill="currentColor" opacity="0.58"></polygon><polygon points="30.42,53.89 12.25,43.40 12.25,35.72" fill="currentColor" opacity="0.58"></polygon><polygon points="39.73,13.67 22.53,30.87 17.23,25.57 33.01,9.78" fill="currentColor"></polygon><polygon points="24.27,50.33 41.47,33.13 46.77,38.43 30.99,54.22" fill="currentColor"></polygon><polygon points="38.43,17.23 51.75,30.54 51.75,41.15 33.13,22.53" fill="currentColor"></polygon><polygon points="25.57,46.77 12.25,33.46 12.25,22.85 30.87,41.47" fill="currentColor"></polygon></svg>\n'
+    '</div>')
+rep('<div style="flex: 1"></div>\n<div style="padding: 14px; border-radius: 16px;',
+    '<div class="mp-aside-spacer" style="flex: 1"></div>\n<div class="mp-aside-srv" style="padding: 14px; border-radius: 16px;')
+rep('<div style="display: flex; gap: 8px">\n<button onClick="{{cycleLang}}"',
+    '<div class="mp-aside-controls" style="display: flex; gap: 8px">\n<button onClick="{{cycleLang}}"')
 rep('<div style="font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15">Meshport</div>',
     '<div style="font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15">{{brand}}</div>')
 rep('<span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.okDot}}; box-shadow: 0 0 0 4px {{c.okSoft}}"></span>\n<span>mesh-core-tpe</span>',
@@ -190,8 +201,9 @@ rep('<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px">\n<
     '<sc-if value="{{dv.isPending}}"><button type="button" onClick="{{dv.approve}}" style="' + BTN + '; height: 40px; border: 0; background: {{c.accentBg}}; color: #FFFFFF">'
     + svg('{{I.check}}', 15) + '<span>{{s.approve}}</span></button><button type="button" onClick="{{dv.reject}}" style="' + BTN + '; height: 40px">'
     + svg('{{I.x}}', 15) + '<span>{{s.reject}}</span></button></sc-if>\n'
-    '<button type="button" onClick="{{dv.edit}}" style="' + BTN + '; height: 40px">' + svg('{{I.edit}}', 15) + '<span>{{s.edit}}</span></button>\n'
-    '<sc-if value="{{dv.canRecover}}"><button type="button" onClick="{{dv.recover}}" style="' + BTN + '; height: 40px">' + svg('{{I.edit}}', 15) + '<span>{{dv.recoveryLabel}}</span></button></sc-if>\n'
+    '<button type="button" onClick="{{dv.edit}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" style="' + BTN + '; height: 40px">' + svg('{{I.edit}}', 15) + '<span>{{s.edit}}</span></button>\n'
+    '<sc-if value="{{dv.canRecover}}"><button type="button" onClick="{{dv.recover}}" disabled="{{dv.recoverDisabled}}" aria-disabled="{{dv.recoverDisabled}}" title="{{dv.recoverHint}}" style="' + BTN + '; height: 40px">' + svg('{{I.key}}', 15) + '<span>{{dv.recoveryLabel}}</span></button></sc-if>\n'
+    '<sc-if value="{{dv.canMigrate}}"><button type="button" onClick="{{dv.migrate}}" disabled="{{dv.migrateDisabled}}" aria-disabled="{{dv.migrateDisabled}}" title="{{dv.migrateHint}}" style="' + BTN + '; height: 40px">' + svg('{{I.swap}}', 15) + '<span>{{dv.migrationLabel}}</span></button></sc-if>\n'
     '<sc-if value="{{dv.online}}"><button type="button" onClick="{{dv.command}}" style="' + BTN + '; height: 40px">' + svg('{{I.terminal}}', 15) + '<span>{{s.remoteCmd}}</span></button></sc-if>\n'
     '<sc-if value="{{dv.canToggle}}"><button onClick="{{dv.toggle}}"')
 rep('<span>{{dv.toggleLabel}}</span></button>', '<span>{{dv.toggleLabel}}</span></button></sc-if>')

@@ -39,7 +39,7 @@ func (a *Agent) SendText(peer, text, mode string) (Message, error) {
 	m := &Message{ID: newID("m"), Peer: peer, Out: true, Kind: "text", Text: text, TS: nowMS(), Mode: mode, Status: "sending"}
 	a.msgs.add(m)
 	a.events.publish("message", a.msgView(*m))
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 	return a.msgView(*m), nil
 }
 
@@ -66,7 +66,7 @@ func (a *Agent) deliver(id string) {
 	}
 	defer inflight.Delete(id)
 	m, ok := a.msgs.get(id)
-	if !ok || !m.Out {
+	if !ok || !m.Out || m.Recalled {
 		return
 	}
 	if m.Kind == "file" {
@@ -177,19 +177,89 @@ func (a *Agent) retryOne(m Message) {
 			return
 		}
 	}
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 }
 
 // Retry re-sends a failed or pending message (from the UI).
 func (a *Agent) Retry(id string) error {
 	m, ok := a.msgs.get(id)
-	if !ok || !m.Out {
+	if !ok || !m.Out || m.Recalled {
 		return errors.New("找不到訊息")
 	}
 	if m.Status != "failed" && m.Status != "pending" {
 		return errors.New("訊息已送出")
 	}
-	go a.deliver(id)
+	a.spawnBG(func() { a.deliver(id) })
+	return nil
+}
+
+// RecallMessage recalls an outgoing message locally, notifies the peer with a
+// signed/authenticated E2E recall envelope, and best-effort deletes it from
+// the server queue if it has not been delivered yet.
+func (a *Agent) RecallMessage(id string) error {
+	m, ok := a.msgs.get(id)
+	if !ok {
+		return &client.APIError{Status: 404, Code: "not_found", Message: "找不到訊息"}
+	}
+	if !m.Out {
+		return errors.New("只能撤回自己發送的訊息")
+	}
+	if m.Recalled {
+		return nil
+	}
+	peer, serverID, mode, xferID := m.Peer, m.ServerID, m.Mode, m.XferID
+	a.setMsg(id, func(mm *Message) {
+		mm.Recalled = true
+		mm.Text = ""
+		mm.File = nil
+		mm.Local = ""
+		mm.Error = ""
+	})
+	a.msgs.compact(peer)
+	if xferID != "" {
+		_ = a.CancelTransfer(xferID)
+	}
+	a.spawnBG(func() {
+		effMode := mode
+		if !validMode(effMode) {
+			effMode = a.st.get().modeFor(peer)
+		}
+		if p := a.peerFresh(a.ctx, peer); p != nil {
+			env := &Envelope{V: 1, K: "recall", MID: id, TS: nowMS()}
+			if body, err := seal(env, p.BoxPubKey, a.st.get().boxPriv()); err == nil {
+				sent := false
+				if effMode != proto.ModeRelay {
+					if l := a.links.up(peer); l != nil && l.sendEnvelope(body) == nil {
+						sent = true
+					}
+				}
+				if !sent && effMode == proto.ModeAuto && p.Online {
+					ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
+					if nl, err := a.links.ensure(ctx, peer, proto.ModeAuto, 5*time.Second); err == nil && nl.sendEnvelope(body) == nil {
+						sent = true
+					}
+					cancel()
+				}
+				if !sent && effMode == proto.ModeP2P && p.Online {
+					ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+					if nl, err := a.links.ensure(ctx, peer, proto.ModeP2P, 10*time.Second); err == nil {
+						_ = nl.sendEnvelope(body)
+					}
+					cancel()
+				}
+				if !sent && effMode != proto.ModeP2P {
+					ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+					a.sendViaRelay(ctx, "", peer, effMode, "receipt", body)
+					cancel()
+				}
+			}
+		}
+		if serverID != "" {
+			ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+			defer cancel()
+			_ = a.api(ctx, "DELETE", "/messages/"+serverID, nil, nil)
+		}
+	})
 	return nil
 }
 
@@ -256,9 +326,33 @@ func (a *Agent) onEnvelope(ctx context.Context, from, body, path, serverID, mode
 			a.applyReceipt(id, "read")
 		}
 	case "accept", "reject":
-		if l != nil {
-			for _, tid := range env.IDs {
+		for _, tid := range env.IDs {
+			if l != nil {
 				l.resolveWaiter(tid, env.K)
+			}
+			if env.K == "reject" {
+				if t := a.xfers.get(tid); t != nil && t.Peer == from && t.Dir == "send" {
+					_ = a.CancelTransfer(tid)
+				}
+			}
+		}
+	case "recall":
+		if env.MID == "" {
+			return
+		}
+		if m, ok := a.msgs.get(env.MID); ok && !m.Out && m.Peer == from {
+			xferID := m.XferID
+			a.setMsg(env.MID, func(mm *Message) {
+				mm.Recalled = true
+				mm.Text = ""
+				mm.File = nil
+				mm.Local = ""
+				mm.Error = ""
+			})
+			a.msgs.compact(from)
+			a.events.publish("state", a.stateView())
+			if xferID != "" {
+				_ = a.CancelTransfer(xferID)
 			}
 		}
 	}
@@ -299,7 +393,7 @@ var statusRank = map[string]int{"pending": 0, "sending": 1, "failed": 1, "sent":
 
 func (a *Agent) applyReceipt(mid, kind string) {
 	a.setMsg(mid, func(m *Message) {
-		if m.Out && statusRank[kind] > statusRank[m.Status] {
+		if m.Out && !m.Recalled && statusRank[kind] > statusRank[m.Status] {
 			m.Status = kind
 			m.Error = ""
 		}

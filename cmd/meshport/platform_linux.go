@@ -84,7 +84,7 @@ func notify(title, body string) {
 	notifyLast = time.Now()
 	notifyMu.Unlock()
 	if p, err := exec.LookPath("notify-send"); err == nil {
-		_ = exec.Command(p, "--app-name=Meshport", "--", title, body).Run()
+		_ = exec.Command(p, "--app-name=Meshport", "-i", "meshport", "--", title, body).Run()
 	}
 }
 

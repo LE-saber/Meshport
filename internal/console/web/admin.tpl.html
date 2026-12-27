@@ -9,10 +9,10 @@
 
 <div data-s="position: relative; display: flex; flex-wrap: wrap; min-height: 100vh">
 
-<aside data-s="flex: 1 1 232px; box-sizing: border-box; padding: 22px 14px 18px; display: flex; flex-direction: column; gap: 20px; background: {{c.side}}; border-right: 1px solid {{c.hair}}">
+<aside class="mp-aside" data-s="flex: 1 1 232px; box-sizing: border-box; padding: 22px 14px 18px; display: flex; flex-direction: column; gap: 20px; background: {{c.side}}; border-right: 1px solid {{c.hair}}">
 <div data-s="display: flex; align-items: center; gap: 10px; padding: 0 8px">
-<div data-s="width: 36px; height: 36px; flex: none; border-radius: 11px; background: #0E7C66; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(14, 124, 102, 0.24)">
-<svg width="25" height="25" viewBox="0 0 24 24" fill="none" role="img" aria-label="Meshport logo"><path d="M5.5 19v-7.5a6.5 6.5 0 0 1 13 0V19" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"></path><circle cx="5.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="18.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="12" cy="13" r="2.4" fill="#FFC24B"></circle></svg>
+<div data-s="width: 36px; height: 36px; flex: none; border-radius: 11px; background: {{c.accentBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px {{c.glow}}">
+<svg width="24" height="24" viewBox="0 0 64 64" fill="none" role="img" aria-label="Meshport logo"><polygon points="30.42,10.11 12.25,28.28 12.25,20.60" fill="currentColor" opacity="0.58"></polygon><polygon points="51.75,35.72 51.75,43.40 33.58,53.89" fill="currentColor" opacity="0.58"></polygon><polygon points="33.58,10.11 51.75,20.60 51.75,28.28" fill="currentColor" opacity="0.58"></polygon><polygon points="30.42,53.89 12.25,43.40 12.25,35.72" fill="currentColor" opacity="0.58"></polygon><polygon points="39.73,13.67 22.53,30.87 17.23,25.57 33.01,9.78" fill="currentColor"></polygon><polygon points="24.27,50.33 41.47,33.13 46.77,38.43 30.99,54.22" fill="currentColor"></polygon><polygon points="38.43,17.23 51.75,30.54 51.75,41.15 33.13,22.53" fill="currentColor"></polygon><polygon points="25.57,46.77 12.25,33.46 12.25,22.85 30.87,41.47" fill="currentColor"></polygon></svg>
 </div>
 <div data-s="min-width: 0">
 <div data-s="font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15">{{brand}}</div>
@@ -30,8 +30,8 @@
 </button>
 </sc-for>
 </nav>
-<div data-s="flex: 1"></div>
-<div data-s="padding: 14px; border-radius: 16px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}">
+<div class="mp-aside-spacer" data-s="flex: 1"></div>
+<div class="mp-aside-srv" data-s="padding: 14px; border-radius: 16px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}">
 <div data-s="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600">
 <span data-s="width: 8px; height: 8px; border-radius: 50%; background: {{srv.dot}}; box-shadow: 0 0 0 4px {{srv.dotSoft}}"></span>
 <span data-s="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{srv.name}}</span>
@@ -42,12 +42,12 @@
 <sc-if value="{{srv.hasUpd}}"><button data-on-click="{{goSystem}}" data-s="padding: 3px 9px; border: 0; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 600; color: {{c.accent}}; background: {{c.accentSoft}}; cursor: pointer">{{s.updateAvail}}</button></sc-if>
 </div>
 </div>
-<div data-s="display: flex; gap: 8px">
+<div class="mp-aside-controls" data-s="display: flex; gap: 8px">
 <button data-on-click="{{cycleLang}}" aria-label="{{s.language}}" data-s="display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 14px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
 <span>{{s.langShort}}</span>
 </button>
-<button data-on-click="{{toggleTheme}}" aria-label="{{s.themeToggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer">
+<button data-on-click="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" data-s="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{themeIcon}}"></path></svg>
 </button>
 <button type="button" data-on-click="{{logout}}" aria-label="{{s.logout}}" title="{{s.logout}}" data-s="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.logout}}"></path></svg></button>
@@ -61,9 +61,10 @@
 <span>Meshport Server</span><span aria-hidden="true">/</span><span data-s="color: {{c.text}}; font-weight: 600">{{pageTitle}}</span>
 </div>
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
-<label data-s="display: flex; align-items: center; gap: 10px; width: 300px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; background: {{c.input}}; border: 1px solid {{c.field}}; color: {{c.faint}}">
+<label data-s="display: flex; align-items: center; gap: 8px; width: 300px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 8px 0 12px; border-radius: 12px; background: {{c.input}}; border: 1px solid {{c.field}}; color: {{c.faint}}">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.search}}"></path></svg>
 <input type="text" aria-label="{{s.searchPh}}" placeholder="{{s.searchPh}}" value="{{q}}" data-on-change="{{setQ}}" data-s="flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px; color: {{c.text}}">
+<sc-if value="{{hasQ}}"><button type="button" class="mp-search-clear" data-on-click="{{clearQ}}" aria-label="{{s.clearSearch}}" title="{{s.clearSearch}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.x}}"></path></svg></button></sc-if>
 </label>
 <span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; height: 32px; padding: 0 12px; color: {{c.ok}}; background: {{c.okSoft}}"><span data-s="width: 7px; height: 7px; border-radius: 50%; background: currentColor"></span>{{envLabel}}</span>
 <button data-on-click="{{goAlerts}}" aria-label="{{s.recentAlerts}}" data-s="position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer">
@@ -88,12 +89,12 @@
 <span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; height: 32px; padding: 0 12px; color: {{c.muted}}; background: {{c.tile}}"><span data-s="width: 7px; height: 7px; border-radius: 50%; background: {{c.okDot}}; box-shadow: 0 0 0 3px {{c.okSoft}}"></span>{{s.liveEvery}}</span>
 </sc-if>
 <sc-if value="{{isDevices}}">
-<button data-on-click="{{addDevice}}" data-s="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px {{c.glow}}; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg><span>{{s.enrollDevice}}</span></button>
+<button type="button" data-on-click="{{addDevice}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" data-s="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px {{c.glow}}; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg><span>{{s.enrollDevice}}</span></button>
 </sc-if>
 <sc-if value="{{isFrp}}">
 <sc-if value="{{isAdmin}}"><button type="button" data-on-click="{{addNode}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.server}}"></path></svg><span>{{s.addNode}}</span></button></sc-if>
-<button data-on-click="{{stopAllFrp}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px; color: {{c.crit}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.stop}}"></path></svg><span>{{s.stopAllFrp}}</span></button>
-<button data-on-click="{{openAddMap}}" data-s="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px {{c.glow}}; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg><span>{{s.addMapping}}</span></button>
+<button type="button" data-on-click="{{stopAllFrp}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px; color: {{c.crit}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.stop}}"></path></svg><span>{{s.stopAllFrp}}</span></button>
+<button type="button" data-on-click="{{openAddMap}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" data-s="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px {{c.glow}}; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg><span>{{s.addMapping}}</span></button>
 </sc-if>
 <sc-if value="{{canGrant}}"><button type="button" data-on-click="{{grantDirect}}" data-s="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px {{c.glow}}; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg><span>{{s.grantDirect}}</span></button></sc-if>
 <sc-if value="{{isSecurity}}">
@@ -285,14 +286,17 @@
 <sc-if value="{{isDevices}}">
 <div data-s="display: flex; flex-direction: column; gap: 14px">
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
 <div role="group" aria-label="{{s.filter}}" data-s="display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: {{c.segBg}}">
 <sc-for list="{{devSeg}}" as="o">
 <button data-on-click="{{o.pick}}" aria-pressed="{{o.pressed}}" data-s="height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: {{o.bg}}; color: {{o.fg}}; box-shadow: {{o.sh}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.2s">{{o.label}}</button>
 </sc-for>
 </div>
+<select class="mp-cselect-compact" aria-label="{{s.fGroup}}" value="{{devGroup}}" data-on-change="{{setDevGroup}}" data-options="devGroupOpts"></select>
+</div>
 <span data-s="font-size: 13px; color: {{c.muted}}">{{devShowing}}</span>
 </div>
-<div data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<div class="mp-table-scroll" data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
 <div data-s="min-width: 1120px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.dev}}">
 <span>{{s.thDevice}}</span><span>{{s.thOs}}</span><span>{{s.thIp}}</span><span>{{s.thStatus}}</span><span>{{s.thOwner}}</span><span>{{s.thLevel}}</span><span>{{s.thLastSeen}}</span><span data-s="text-align: right">{{s.thActions}}</span>
@@ -314,8 +318,8 @@
 <span data-s="font-size: 13px; color: {{c.muted}}">{{d.last}}</span>
 <span data-s="display: flex; justify-content: flex-end; gap: 6px">
 <button data-on-click="{{d.detail}}" aria-label="{{s.detail}} {{d.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.eye}}"></path></svg><span>{{s.detail}}</span></button>
-<button data-on-click="{{d.toggle}}" aria-label="{{d.toggleLabel}} {{d.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 36px; padding: 0; color: {{d.toggleFg}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{d.toggleIcon}}"></path></svg></button>
-<button data-on-click="{{d.remove}}" aria-label="{{s.delete}} {{d.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 36px; padding: 0; color: {{c.crit}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
+<button data-on-click="{{d.toggle}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" aria-label="{{d.toggleLabel}} {{d.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 36px; padding: 0; color: {{d.toggleFg}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{d.toggleIcon}}"></path></svg></button>
+<button data-on-click="{{d.remove}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" aria-label="{{s.delete}} {{d.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 36px; padding: 0; color: {{c.crit}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
 </span>
 </div>
 </sc-for>
@@ -323,6 +327,49 @@
 <div data-s="padding: 34px 18px; text-align: center; font-size: 14px; color: {{c.muted}}">{{s.noMatch}}</div>
 </sc-if>
 </div>
+</div>
+
+<div data-s="display: flex; flex-wrap: wrap; gap: 16px">
+<section data-s="flex: 1 1 400px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.groups}}</h2>
+<button type="button" data-on-click="{{addGroup}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" data-s="display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: {{c.accent}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg> {{s.groupAdd}}</button>
+</div>
+<sc-if value="{{groupEmpty}}"><div data-s="padding: 20px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noGroups}}</div></sc-if>
+<sc-for list="{{groupRows}}" as="g">
+<div data-s="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid {{c.hair}}; font-size: 13.5px">
+<span data-s="flex: 1; min-width: 0">
+<span data-s="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{g.name}}</span>
+<span data-s="display: block; margin-top: 2px; font-size: 12px; color: {{c.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{g.desc}}</span>
+</span>
+<span data-s="font-size: 12px; font-weight: 600; color: {{c.muted}}; font-variant-numeric: tabular-nums">{{g.count}}</span>
+<button type="button" data-on-click="{{g.edit}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" aria-label="{{s.edit}} {{g.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg></button>
+<button type="button" data-on-click="{{g.remove}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" aria-label="{{s.delete}} {{g.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.crit}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
+</div>
+</sc-for>
+</section>
+
+<section data-s="flex: 1.4 1 460px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.enrollTokens}}</h2>
+<span data-s="font-size: 12.5px; color: {{c.muted}}">{{enrollCount}}</span>
+</div>
+<sc-if value="{{enrollEmpty}}"><div data-s="padding: 20px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noEnrollTokens}}</div></sc-if>
+<sc-for list="{{enrollRows}}" as="e">
+<div data-s="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid {{c.hair}}; font-size: 13px">
+<span data-s="flex: 1; min-width: 0">
+<span data-s="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<span data-s="font-weight: 600">{{e.note}}</span>
+<span data-s="display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; color: {{e.lvFg}}; background: {{e.lvBg}}">{{e.lvLabel}}</span>
+<span data-s="font-size: 12px; color: {{c.muted}}">{{e.uses}}</span>
+</span>
+<span data-s="display: block; margin-top: 3px; font-size: 12px; color: {{c.muted}}">{{e.meta}}</span>
+</span>
+<button type="button" data-on-click="{{e.copy}}" aria-label="{{s.copyEnrollUrl}}" title="{{s.copyEnrollUrl}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.copy}}"></path></svg></button>
+<button type="button" data-on-click="{{e.remove}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" aria-label="{{s.revoke}} {{e.note}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.crit}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.revoke}}</button>
+</div>
+</sc-for>
+</section>
 </div>
 </div>
 </sc-if>
@@ -346,7 +393,7 @@
 </div>
 <span data-s="font-size: 13px; color: {{c.muted}}">{{s.modeHint}}</span>
 </div>
-<div data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<div class="mp-table-scroll" data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
 <div data-s="min-width: 1240px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.comm}}">
 <span>{{s.thParties}}</span><span>{{s.thMode}}</span><span>{{s.thPath}}</span><span>{{s.thStatus}}</span><span>{{s.thLatency}}</span><span>{{s.thSpeed}}</span><span>{{s.thMsgs}}</span><span>{{s.thFile}}</span><span data-s="text-align: right">{{s.thActions}}</span>
@@ -437,7 +484,7 @@
 </div>
 <span data-s="font-size: 13px; color: {{c.muted}}">{{frpTotals}}</span>
 </div>
-<div data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<div class="mp-table-scroll" data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
 <div data-s="min-width: 1220px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.frp}}">
 <span>{{s.thName}}</span><span>{{s.thNode}}</span><span>{{s.thProto}}</span><span>{{s.thInner}}</span><span>{{s.thOuter}}</span><span>{{s.thStatus}}</span><span>{{s.thTraffic}}</span><span>{{s.thConns}}</span><span data-s="text-align: right">{{s.thActions}}</span>
@@ -477,7 +524,7 @@
 </div>
 <span data-s="font-size: 13px; color: {{c.muted}}">{{s.accHint}}</span>
 </div>
-<div data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<div class="mp-table-scroll" data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
 <div data-s="min-width: 1200px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.acc}}">
 <span>{{s.thApplicant}}</span><span>{{s.thTarget}}</span><span>{{s.thReqLevel}}</span><span>{{s.thReason}}</span><span>{{s.thStatus}}</span><span>{{s.thValidity}}</span><span>{{s.thRequested}}</span><span data-s="text-align: right">{{s.thActions}}</span>
@@ -557,12 +604,13 @@
 </div>
 
 <div data-s="display: flex; flex-wrap: wrap; gap: 16px">
-<section data-s="flex: 2 1 640px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<section data-s="flex: 2 1 640px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow: hidden">
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.loginRecords}}</h2><div role="group" aria-label="{{s.loginRecords}}" data-s="display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: {{c.segBg}}">
 <sc-for list="{{loginSeg}}" as="o">
 <button data-on-click="{{o.pick}}" aria-pressed="{{o.pressed}}" data-s="height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: {{o.bg}}; color: {{o.fg}}; box-shadow: {{o.sh}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.2s">{{o.label}}</button>
 </sc-for>
 </div></div>
+<div class="mp-table-scroll" data-s="overflow-x: auto">
 <div data-s="min-width: 760px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.login}}; padding: 8px 18px">
 <span>{{s.thTime}}</span><span>{{s.thAccount}}</span><span>{{s.thIpLoc}}</span><span>{{s.thClient}}</span><span>{{s.thResult}}</span>
@@ -576,19 +624,30 @@
 <span data-s="display: flex; flex-wrap: wrap; gap: 6px"><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{l.stFg}}; background: {{l.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{l.stLabel}}</span><sc-if value="{{l.abn}}"><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{c.crit}}; background: {{c.critSoft}}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.alert}}"></path></svg>{{l.abnLabel}}</span></sc-if><sc-if value="{{l.canUnblock}}"><button type="button" data-on-click="{{l.unblock}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 26px; padding: 0 8px; font-size: 12px">{{s.unblock}}</button></sc-if></span>
 </div>
 </sc-for>
+<sc-if value="{{loginHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{loginMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{loginMoreLabel}}</button></div></sc-if>
+</div>
 </div>
 </section>
 <section data-s="flex: 1 1 340px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
-<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.secAlerts}}</h2></div>
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.secAlerts}}</h2>
+<div data-s="display: flex; flex-wrap: wrap; gap: 6px">
+<select class="mp-cselect-compact" aria-label="{{s.thStatus}}" value="{{alertStatus}}" data-on-change="{{setAlertStatus}}" data-options="alertStatusOpts"></select>
+<select class="mp-cselect-compact" aria-label="Severity" value="{{alertSev}}" data-on-change="{{setAlertSev}}" data-options="alertSevOpts"></select>
+</div>
+</div>
 <sc-for list="{{secAlerts}}" as="a">
-<div data-s="display: flex; gap: 12px; padding: 12px 18px; border-top: 1px solid {{c.hair}}">
+<div data-s="display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid {{c.hair}}">
 <span data-s="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: 10px; background: {{a.bg}}; color: {{a.fg}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.icon}}"></path></svg></span>
 <span data-s="flex: 1; min-width: 0">
 <span data-s="display: block; font-size: 13.5px; font-weight: 600">{{a.title}}</span>
 <span data-s="display: block; margin-top: 2px; font-size: 12px; color: {{c.muted}}">{{a.sevLabel}} · {{a.t}}</span>
 </span>
+<sc-if value="{{a.canAck}}"><button type="button" data-on-click="{{a.ack}}" data-s="height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.acknowledge}}</button></sc-if>
+<sc-if value="{{a.canResolve}}"><button type="button" data-on-click="{{a.resolve}}" data-s="height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.ok}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.resolve}}</button></sc-if>
 </div>
 </sc-for>
+<sc-if value="{{secAlertsHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{secAlertsMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{secAlertsMoreLabel}}</button></div></sc-if>
 </section>
 </div>
 
@@ -607,7 +666,7 @@
 <section data-s="flex: 1 1 420px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
 <h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.mfaStatus}}</h2>
-<span data-s="display: flex; align-items: center; gap: 4px; font-size: 13px; color: {{c.muted}}">{{s.requireMfa}} <button role="switch" aria-checked="{{mfaSw.checked}}" aria-label="{{mfaSw.label}}" data-on-click="{{mfaSw.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 52px; height: 40px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{mfaSw.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{mfaSw.knobX}}px); transition: transform 0.2s"></span></span></button></span>
+<span data-s="display: flex; align-items: center; gap: 4px; font-size: 13px; color: {{c.muted}}">{{s.requireMfa}} <button role="switch" aria-checked="{{mfaSw.checked}}" aria-label="{{mfaSw.label}}" disabled="{{mfaDisabled}}" aria-disabled="{{mfaDisabled}}" title="{{mfaHint}}" data-on-click="{{mfaSw.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 52px; height: 40px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{mfaSw.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{mfaSw.knobX}}px); transition: transform 0.2s"></span></span></button></span>
 </div>
 <sc-for list="{{mfaRows}}" as="u">
 <div data-s="display: flex; align-items: center; gap: 12px; padding: 9px 18px; border-top: 1px solid {{c.hair}}; font-size: 13.5px">
@@ -663,6 +722,52 @@
 </sc-for>
 <sc-if value="{{banEmpty}}"><div data-s="padding: 22px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noBanned}}</div></sc-if>
 </section>
+</div>
+
+<div data-s="display: flex; flex-wrap: wrap; gap: 16px">
+<section data-s="flex: 1 1 380px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.tempBlocks}}</h2>
+<span data-s="font-size: 12.5px; color: {{c.muted}}">{{tempBlockCount}}</span>
+</div>
+<sc-for list="{{tempBlockRows}}" as="b">
+<div data-s="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid {{c.hair}}; font-size: 13px">
+<span data-s="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: {{b.fg}}; background: {{b.bg}}; white-space: nowrap">{{b.kindLabel}}</span>
+<span data-s="flex: 1; min-width: 0">
+<span data-s="display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; word-break: break-all">{{b.label}}</span>
+<span data-s="display: block; font-size: 12px; color: {{c.muted}}">{{b.until}}</span>
+</span>
+<button type="button" data-on-click="{{b.unblock}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" title="{{writeHint}}" data-s="height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.unblock}}</button>
+</div>
+</sc-for>
+<sc-if value="{{tempBlockEmpty}}"><div data-s="padding: 20px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noTempBlocks}}</div></sc-if>
+</section>
+
+<sc-if value="{{isAdmin}}">
+<section data-s="flex: 1.5 1 520px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow: hidden">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.activeSessions}}</h2>
+<span data-s="font-size: 12.5px; color: {{c.muted}}">{{sessionCount}}</span>
+</div>
+<div class="mp-table-scroll" data-s="overflow-x: auto">
+<sc-for list="{{sessionRows}}" as="sn">
+<div data-s="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid {{c.hair}}; font-size: 13px; min-width: 0">
+<span data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: {{sn.bg}}; color: {{sn.fg}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sn.icon}}"></path></svg></span>
+<span data-s="flex: 1; min-width: 0">
+<span data-s="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<span data-s="font-weight: 600; overflow-wrap: anywhere">{{sn.subject}}</span>
+<span data-s="display: inline-flex; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; color: {{sn.fg}}; background: {{sn.bg}}">{{sn.kindLabel}}</span>
+<sc-if value="{{sn.current}}"><span data-s="display: inline-flex; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; color: {{c.ok}}; background: {{c.okSoft}}">{{s.currentSession}}</span></sc-if>
+</span>
+<span data-s="display: block; margin-top: 2px; font-size: 12px; color: {{c.muted}}; overflow-wrap: anywhere">{{sn.meta}}</span>
+</span>
+<button type="button" data-on-click="{{sn.revoke}}" data-s="flex: none; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.crit}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.revoke}}</button>
+</div>
+</sc-for>
+<sc-if value="{{sessionEmpty}}"><div data-s="padding: 20px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noSessions}}</div></sc-if>
+</div>
+</section>
+</sc-if>
 </div>
 </div>
 </sc-if>
@@ -881,8 +986,9 @@
 <sc-for list="{{frpBars.xl}}" as="xl"><span>{{xl.t}}</span></sc-for>
 </div></div>
 </section>
-<section data-s="flex: 1 1 460px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow-x: auto">
+<section data-s="flex: 1 1 460px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow: hidden">
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.connFailures}}</h2><span data-s="font-size: 12.5px; color: {{c.muted}}">{{failCount}}</span></div>
+<div class="mp-table-scroll" data-s="overflow-x: auto">
 <div data-s="min-width: 560px">
 <div data-s="display: grid; gap: 12px; align-items: center; padding: 11px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}; grid-template-columns: {{gc.fail}}; padding: 8px 18px">
 <span>{{s.thTime}}</span><span>{{s.thParties}}</span><span>{{s.thReason}}</span><span>{{s.thFallback}}</span>
@@ -895,6 +1001,8 @@
 <span><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{f.stFg}}; background: {{f.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{f.stLabel}}</span></span>
 </div>
 </sc-for>
+<sc-if value="{{failHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{failMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{failMoreLabel}}</button></div></sc-if>
+</div>
 </div>
 </section>
 </div>
@@ -922,22 +1030,60 @@
 </div>
 </sc-for>
 </div>
+<sc-if value="{{logHasMore}}"><div data-s="padding: 0 18px 14px; text-align: center"><button type="button" data-on-click="{{logMore}}" data-s="height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">{{logMoreLabel}}</button></div></sc-if>
 </section>
 <section data-s="flex: 1 1 340px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
-<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.alertHistory}}</h2></div>
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.alertHistory}}</h2>
+<div data-s="display: flex; flex-wrap: wrap; gap: 6px">
+<select class="mp-cselect-compact" aria-label="{{s.thStatus}}" value="{{alertStatus}}" data-on-change="{{setAlertStatus}}" data-options="alertStatusOpts"></select>
+<select class="mp-cselect-compact" aria-label="Severity" value="{{alertSev}}" data-on-change="{{setAlertSev}}" data-options="alertSevOpts"></select>
+</div>
+</div>
 <sc-for list="{{alertHist}}" as="a">
-<div data-s="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid {{c.hair}}">
+<div data-s="display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-top: 1px solid {{c.hair}}">
 <span data-s="display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: {{a.bg}}; color: {{a.fg}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.icon}}"></path></svg></span>
 <span data-s="flex: 1; min-width: 0">
 <span data-s="display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.title}}</span>
 <span data-s="display: block; margin-top: 2px; font-size: 12px; color: {{c.muted}}">{{a.t}} · {{a.dur}}</span>
 </span>
 <span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{a.stFg}}; background: {{a.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{a.stLabel}}</span>
-<sc-if value="{{a.canResolve}}"><button type="button" data-on-click="{{a.resolve}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.resolve}}</button></sc-if>
+<sc-if value="{{a.canAck}}"><button type="button" data-on-click="{{a.ack}}" data-s="height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.acknowledge}}</button></sc-if>
+<sc-if value="{{a.canResolve}}"><button type="button" data-on-click="{{a.resolve}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.ok}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.resolve}}</button></sc-if>
 </div>
 </sc-for>
+<sc-if value="{{alertHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{alertMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{alertMoreLabel}}</button></div></sc-if>
 </section>
 </div>
+
+<section data-s="border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%); overflow: hidden">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.auditTrail}}</h2>
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<input type="text" aria-label="{{s.auditSearchPh}}" placeholder="{{s.auditSearchPh}}" value="{{auditQ}}" data-on-change="{{setAuditQ}}" data-s="width: 210px; max-width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; outline: none">
+<select class="mp-cselect-compact" aria-label="{{s.thActions}}" value="{{auditAction}}" data-on-change="{{setAuditAction}}" data-options="auditActionOpts"></select>
+<button type="button" data-on-click="{{exportAudit}}" data-s="display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.download}}"></path></svg><span>CSV</span></button>
+</div>
+</div>
+<div class="mp-table-scroll" data-s="overflow-x: auto">
+<div data-s="min-width: 780px">
+<div data-s="display: grid; grid-template-columns: 118px 140px 180px minmax(0, 1fr) 120px; gap: 12px; align-items: center; padding: 8px 18px; font-size: 12px; font-weight: 600; color: {{c.muted}}; border-bottom: 1px solid {{c.hair}}">
+<span>{{s.thTime}}</span><span>{{s.thAccount}}</span><span>{{s.thActions}}</span><span>{{s.thTarget}}</span><span>IP</span>
+</div>
+<sc-for list="{{auditRows}}" as="au">
+<div data-s="display: grid; grid-template-columns: 118px 140px 180px minmax(0, 1fr) 120px; gap: 12px; align-items: center; padding: 9px 18px; border-top: 1px solid {{c.hair}}; font-size: 12.5px">
+<span data-s="font-family: ui-monospace, Menlo, Consolas, monospace; color: {{c.muted}}">{{au.t}}</span>
+<span data-s="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{au.actor}}</span>
+<span data-s="font-family: ui-monospace, Menlo, Consolas, monospace; color: {{c.accent}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{au.action}}</span>
+<span data-s="min-width: 0; color: {{c.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{au.target}}</span>
+<span data-s="font-family: ui-monospace, Menlo, Consolas, monospace; color: {{c.muted}}">{{au.ip}}</span>
+</div>
+</sc-for>
+<sc-if value="{{auditEmpty}}"><div data-s="padding: 22px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noAudit}}</div></sc-if>
+<sc-if value="{{auditHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{auditMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{auditMoreLabel}}</button></div></sc-if>
+</div>
+</div>
+</section>
 </div>
 </sc-if>
 
@@ -957,7 +1103,13 @@
 </sc-for>
 </section>
 <section data-s="flex: 1 1 340px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
-<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.database}}</h2><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{db.stFg}}; background: {{db.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{db.stLabel}}</span></div>
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px">
+<h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.database}}</h2>
+<div data-s="display: flex; align-items: center; gap: 8px">
+<span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{db.stFg}}; background: {{db.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{db.stLabel}}</span>
+<button type="button" data-on-click="{{verifyDb}}" aria-disabled="{{dbChecking}}" data-s="height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.verifyIntegrity}}</button>
+</div>
+</div>
 <div data-s="padding: 0 18px 16px; display: flex; flex-direction: column; gap: 14px">
 <sc-for list="{{dbMeters}}" as="r">
 <div>
@@ -970,6 +1122,17 @@
 <div><div data-s="font-size: 12px; color: {{c.muted}}">{{f.label}}</div><div data-s="margin-top: 2px; font-size: 14px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace">{{f.value}}</div></div>
 </sc-for>
 </div>
+<sc-if value="{{dbHasPath}}"><div data-s="font-size: 11.5px; color: {{c.muted}}; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all">{{s.dbPath}}: {{dbPath}}</div></sc-if>
+<sc-if value="{{dbHasTables}}">
+<div data-s="padding-top: 10px; border-top: 1px solid {{c.hair}}">
+<div data-s="font-size: 12px; font-weight: 600; color: {{c.muted}}; margin-bottom: 6px">{{s.tableRows}}</div>
+<div data-s="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 10px; font-size: 11.5px">
+<sc-for list="{{dbTables}}" as="tb">
+<div data-s="display: flex; justify-content: space-between; gap: 6px; font-family: ui-monospace, Menlo, Consolas, monospace"><span data-s="color: {{c.muted}}">{{tb.name}}</span><span data-s="font-weight: 600">{{tb.count}}</span></div>
+</sc-for>
+</div>
+</div>
+</sc-if>
 </div>
 </section>
 </div>
@@ -989,14 +1152,21 @@
 <section data-s="flex: 1 1 420px; min-width: 0; border-radius: 20px; background: {{c.glass}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(24px) saturate(170%)">
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><div><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">{{s.backups}}</h2><div data-s="margin-top: 2px; font-size: 12.5px; color: {{c.muted}}">{{s.backupPolicy}}</div></div><button data-on-click="{{backupNow}}" aria-disabled="{{backupBusy}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; border: 0; background: {{c.accentBg}}; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.database}}"></path></svg><span>{{backupBtn}}</span></button></div>
 <sc-for list="{{bkRows}}" as="b">
-<div data-s="display: grid; grid-template-columns: minmax(0, 1fr) 80px 80px 100px 36px; gap: 12px; align-items: center; padding: 8px 18px; border-top: 1px solid {{c.hair}}; font-size: 13px">
+<div data-s="display: flex; flex-direction: column; gap: 4px; padding: 9px 18px; border-top: 1px solid {{c.hair}}; font-size: 13px">
+<div data-s="display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 84px 74px; gap: 10px; align-items: center">
 <span data-s="font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">{{b.t}}</span>
 <span data-s="color: {{c.muted}}">{{b.kind}}</span>
 <span data-s="font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: {{c.muted}}">{{b.size}}</span>
 <span><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; color: {{b.stFg}}; background: {{b.stBg}}"><span data-s="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{b.stLabel}}</span></span>
-<button data-on-click="{{b.dl}}" aria-label="{{s.download}} {{b.t}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 34px; height: 32px; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.download}}"></path></svg></button>
+<span data-s="display: flex; justify-content: flex-end; gap: 4px">
+<button type="button" data-on-click="{{b.dl}}" disabled="{{b.dlDisabled}}" aria-disabled="{{b.dlDisabled}}" aria-label="{{s.download}} {{b.t}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.download}}"></path></svg></button>
+<button type="button" data-on-click="{{b.remove}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" title="{{adminHint}}" aria-label="{{s.delete}} {{b.t}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.crit}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
+</span>
+</div>
+<sc-if value="{{b.hasMeta}}"><div data-s="font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: {{b.metaFg}}; word-break: break-all">{{b.meta}}</div></sc-if>
 </div>
 </sc-for>
+<sc-if value="{{bkHasMore}}"><div data-s="padding: 10px 18px; border-top: 1px solid {{c.hair}}; text-align: center"><button type="button" data-on-click="{{bkMore}}" data-s="height: 32px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer">{{bkMoreLabel}}</button></div></sc-if>
 </section>
 </div>
 
@@ -1005,15 +1175,23 @@
 <div data-s="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px"><h2 data-s="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em">Webhook</h2><button data-on-click="{{addHook}}" data-s="display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: {{c.accent}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.plus}}"></path></svg> {{s.add}}</button></div>
 <sc-if value="{{hookEmpty}}"><div data-s="padding: 22px 18px; border-top: 1px solid {{c.hair}}; text-align: center; font-size: 13.5px; color: {{c.muted}}">{{s.noHooks}}</div></sc-if>
 <sc-for list="{{hookRows}}" as="h">
-<div data-s="display: flex; align-items: center; gap: 12px; padding: 9px 18px; border-top: 1px solid {{c.hair}}">
+<div data-s="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 18px; border-top: 1px solid {{c.hair}}">
 <span data-s="color: {{c.muted}}; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.link}}"></path></svg></span>
-<span data-s="flex: 1; min-width: 0">
-<span data-s="display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.url}}</span>
-<span data-s="display: flex; gap: 8px; margin-top: 3px; font-size: 12px; color: {{c.muted}}"><span data-s="font-family: ui-monospace, Menlo, Consolas, monospace">{{h.ev}}</span><span data-s="color: {{h.lastFg}}">{{h.last}}</span></span>
+<span data-s="flex: 1 1 180px; min-width: 0">
+<span data-s="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<sc-if value="{{h.hasName}}"><span data-s="font-size: 13.5px; font-weight: 600">{{h.name}}</span></sc-if>
+<sc-if value="{{h.hasFail}}"><span data-s="display: inline-flex; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; color: {{c.crit}}; background: {{c.critSoft}}">{{h.failLabel}}</span></sc-if>
 </span>
-<button type="button" data-on-click="{{h.test}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.test}}</button>
-<button type="button" data-on-click="{{h.remove}}" aria-label="{{s.delete}} {{h.url}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 34px; padding: 0; color: {{c.crit}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
-<button role="switch" aria-checked="{{h.checked}}" aria-label="{{h.label}}" data-on-click="{{h.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 52px; height: 40px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{h.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{h.knobX}}px); transition: transform 0.2s"></span></span></button>
+<span data-s="display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.url}}</span>
+<span data-s="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; font-size: 12px; color: {{c.muted}}"><span data-s="font-family: ui-monospace, Menlo, Consolas, monospace">{{h.ev}}</span><span data-s="color: {{h.lastFg}}">{{h.last}}</span></span>
+</span>
+<div data-s="display: flex; align-items: center; gap: 6px; flex: none">
+<button type="button" data-on-click="{{h.edit}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" aria-label="{{s.webhookEdit}}" title="{{s.webhookEdit}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg></button>
+<button type="button" data-on-click="{{h.deliveries}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" aria-label="{{s.webhookDeliveries}}" title="{{s.webhookDeliveries}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.history}}"></path></svg></button>
+<button type="button" data-on-click="{{h.test}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap">{{s.test}}</button>
+<button type="button" data-on-click="{{h.remove}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" aria-label="{{s.delete}} {{h.url}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.crit}}; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.trash}}"></path></svg></button>
+<button role="switch" aria-checked="{{h.checked}}" aria-label="{{h.label}}" disabled="{{notAdmin}}" aria-disabled="{{notAdmin}}" data-on-click="{{h.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 52px; height: 40px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{h.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{h.knobX}}px); transition: transform 0.2s"></span></span></button>
+</div>
 </div>
 </sc-for>
 </section>
@@ -1026,7 +1204,7 @@
 <span data-s="display: flex; align-items: center; gap: 8px"><span data-s="font-size: 13.5px; font-weight: 600">{{k.name}}</span><span data-s="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 2px 7px; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 500; color: {{c.text}}; background: {{c.tile}}">{{k.scope}}</span></span>
 <span data-s="display: block; margin-top: 3px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: {{c.muted}}">{{k.key}} · {{k.created}}</span>
 </span>
-<button data-on-click="{{k.copy}}" aria-label="{{s.copy}} {{k.name}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; width: 34px; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.copy}}"></path></svg></button>
+<button type="button" data-on-click="{{k.copy}}" aria-label="{{s.copyPrefix}} {{k.name}}" title="{{s.copyPrefix}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.copy}}"></path></svg><span>{{s.copyPrefix}}</span></button>
 <button data-on-click="{{k.revoke}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; color: {{c.crit}}">{{s.revoke}}</button>
 </div>
 </sc-for>
@@ -1122,11 +1300,41 @@
 </sc-for>
 <sc-if value="{{dv.noLinks}}"><div data-s="font-size: 13px; color: {{c.muted}}">—</div></sc-if>
 </div>
+<sc-if value="{{dv.hasConn}}">
+<div data-s="margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: {{c.okSoft}}; font-size: 12.5px">
+<div data-s="font-weight: 600; color: {{c.ok}}">{{s.liveConn}}</div>
+<div data-s="margin-top: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; color: {{c.text}}">{{dv.connInfo}}</div>
+</div>
+</sc-if>
+<sc-if value="{{dv.hasLogins}}">
+<div data-s="margin-top: 18px; font-size: 13px; font-weight: 600">{{s.recentLogins}}</div>
+<div data-s="margin-top: 8px; display: flex; flex-direction: column; gap: 5px">
+<sc-for list="{{dv.logins}}" as="lg">
+<div data-s="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 10px; border: 1px solid {{c.hair}}; font-size: 12px">
+<span data-s="font-family: ui-monospace, Menlo, Consolas, monospace">{{lg.ip}}</span>
+<span data-s="color: {{lg.fg}}; font-weight: 600">{{lg.st}}</span>
+<span data-s="color: {{c.muted}}">{{lg.t}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{dv.hasGrants}}">
+<div data-s="margin-top: 18px; font-size: 13px; font-weight: 600">{{s.grantHistory}}</div>
+<div data-s="margin-top: 8px; display: flex; flex-direction: column; gap: 5px">
+<sc-for list="{{dv.grants}}" as="gr">
+<div data-s="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 10px; border: 1px solid {{c.hair}}; font-size: 12px">
+<span data-s="font-weight: 600">{{gr.level}} · {{gr.dur}}</span>
+<span data-s="color: {{gr.fg}}; font-weight: 600">{{gr.st}}</span>
+<span data-s="color: {{c.muted}}">{{gr.t}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
 <div data-s="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px">
-<sc-if value="{{dv.isPending}}"><button type="button" data-on-click="{{dv.approve}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px; border: 0; background: {{c.accentBg}}; color: #FFFFFF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.check}}"></path></svg><span>{{s.approve}}</span></button><button type="button" data-on-click="{{dv.reject}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.x}}"></path></svg><span>{{s.reject}}</span></button></sc-if>
-<button type="button" data-on-click="{{dv.edit}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg><span>{{s.edit}}</span></button>
-<sc-if value="{{dv.canRecover}}"><button type="button" data-on-click="{{dv.recover}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg><span>{{dv.recoveryLabel}}</span></button></sc-if>
-<sc-if value="{{dv.canMigrate}}"><button type="button" data-on-click="{{dv.migrate}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg><span>{{dv.migrationLabel}}</span></button></sc-if>
+<sc-if value="{{dv.isPending}}"><button type="button" data-on-click="{{dv.approve}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px; border: 0; background: {{c.accentBg}}; color: #FFFFFF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.check}}"></path></svg><span>{{s.approve}}</span></button><button type="button" data-on-click="{{dv.reject}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.x}}"></path></svg><span>{{s.reject}}</span></button></sc-if>
+<button type="button" data-on-click="{{dv.edit}}" disabled="{{readOnly}}" aria-disabled="{{readOnly}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.edit}}"></path></svg><span>{{s.edit}}</span></button>
+<sc-if value="{{dv.canRecover}}"><button type="button" data-on-click="{{dv.recover}}" disabled="{{dv.recoverDisabled}}" aria-disabled="{{dv.recoverDisabled}}" title="{{dv.recoverHint}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.key}}"></path></svg><span>{{dv.recoveryLabel}}</span></button></sc-if>
+<sc-if value="{{dv.canMigrate}}"><button type="button" data-on-click="{{dv.migrate}}" disabled="{{dv.migrateDisabled}}" aria-disabled="{{dv.migrateDisabled}}" title="{{dv.migrateHint}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.swap}}"></path></svg><span>{{dv.migrationLabel}}</span></button></sc-if>
 <sc-if value="{{dv.online}}"><button type="button" data-on-click="{{dv.command}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.terminal}}"></path></svg><span>{{s.remoteCmd}}</span></button></sc-if>
 <sc-if value="{{dv.canToggle}}"><button data-on-click="{{dv.toggle}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{dv.toggleIcon}}"></path></svg><span>{{dv.toggleLabel}}</span></button></sc-if>
 <button data-on-click="{{dv.rotate}}" data-s="display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; height: 40px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.key}}"></path></svg><span>{{s.rotateKey}}</span></button>
@@ -1161,10 +1369,35 @@
 <button data-on-click="{{o.pick}}" aria-pressed="{{o.pressed}}" data-s="height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: {{o.bg}}; color: {{o.fg}}; box-shadow: {{o.sh}}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.2s">{{o.label}}</button>
 </sc-for>
 </div></div>
-<div data-s="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px">
+<div data-s="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px">
 <label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.localIp}}<input type="text" value="{{mf.lip}}" data-on-change="{{mf.setLip}}" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"></label>
 <label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.localPort}}<input type="text" inputmode="numeric" value="{{mf.lport}}" data-on-change="{{mf.setLport}}" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"></label>
-<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{mf.remoteLabel}}<input type="text" value="{{mf.remote}}" data-on-change="{{mf.setRemote}}" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"></label>
+</div>
+<sc-if value="{{mf.isWeb}}">
+<div data-s="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px">
+<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.fSubdomain}}<input type="text" value="{{mf.subdomain}}" data-on-change="{{mf.setSubdomain}}" placeholder="app" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"></label>
+<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.fDomains}}<input type="text" value="{{mf.domains}}" data-on-change="{{mf.setDomains}}" placeholder="a.example.com, b.example.com" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"><span data-s="font-weight: 400; font-size: 11.5px; color: {{c.faint}}">{{s.fDomainsHint}}</span></label>
+</div>
+</sc-if>
+<sc-if value="{{mf.isPort}}">
+<div data-s="margin-top: 14px">
+<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.remotePort}}<input type="text" inputmode="numeric" value="{{mf.remote}}" data-on-change="{{mf.setRemote}}" data-s="width: 100%; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"></label>
+</div>
+</sc-if>
+<sc-if value="{{mf.isSecret}}">
+<div data-s="margin-top: 14px">
+<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.fSecretKey}}
+<div data-s="display: flex; gap: 8px">
+<input type="text" value="{{mf.secretKey}}" placeholder="{{s.fSecretKeyHint}}" data-on-change="{{mf.setSecretKey}}" data-s="flex: 1; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 400; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace">
+<sc-if value="{{mf.canCopySecret}}"><button type="button" data-on-click="{{mf.copySecret}}" aria-label="{{s.copySecret}}" title="{{s.copySecret}}" data-s="display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex: none; padding: 0; border-radius: 12px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{I.copy}}"></path></svg></button></sc-if>
+</div>
+</label>
+</div>
+</sc-if>
+<div data-s="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 14px; align-items: end">
+<label data-s="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: {{c.muted}}">{{s.fBandwidthLimit}}<input type="text" value="{{mf.bw}}" placeholder="10MB" data-on-change="{{mf.setBw}}" data-s="width: 100%; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid {{c.field}}; background: {{c.input}}; color: {{c.text}}; font: inherit; font-size: 13.5px; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace"><span data-s="font-weight: 400; font-size: 11.5px; color: {{c.faint}}">{{s.fBandwidthHint}}</span></label>
+<div data-s="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding-bottom: 4px"><span data-s="font-weight: 600; color: {{c.muted}}">{{s.fUseEncryption}}</span><button type="button" role="switch" aria-checked="{{mf.encSw.checked}}" aria-label="{{mf.encSw.label}}" data-on-click="{{mf.encSw.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 48px; height: 36px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{mf.encSw.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{mf.encSw.knobX}}px); transition: transform 0.2s"></span></span></button></div>
+<div data-s="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding-bottom: 4px"><span data-s="font-weight: 600; color: {{c.muted}}">{{s.fUseCompression}}</span><button type="button" role="switch" aria-checked="{{mf.compSw.checked}}" aria-label="{{mf.compSw.label}}" data-on-click="{{mf.compSw.toggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 48px; height: 36px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer"><span data-s="position: relative; display: block; width: 42px; height: 24px; border-radius: 12px; background: {{mf.compSw.swBg}}; transition: background 0.2s"><span data-s="position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: translateX({{mf.compSw.knobX}}px); transition: transform 0.2s"></span></span></button></div>
 </div>
 <sc-if value="{{mf.hasErr}}"><div data-s="margin-top: 12px; font-size: 13px; color: {{c.crit}}">{{mf.err}}</div></sc-if>
 <div data-s="margin-top: 16px; padding: 14px; border-radius: 14px; background: {{c.accentSoft}}">
@@ -1225,7 +1458,7 @@
 </sc-if>
 
 <sc-if value="{{hasToast}}">
-<div role="status" data-s="position: fixed; left: 50%; top: 20px; z-index: 50; transform: translateX(-50%); width: max-content; max-width: 420px; padding: 10px 18px; border-radius: 16px; background: {{c.toastBg}}; color: {{c.toastFg}}; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22); backdrop-filter: blur(20px)">{{toast}}</div>
+<div role="status" data-s="position: fixed; right: 20px; bottom: 20px; z-index: 50; width: max-content; max-width: min(420px, calc(100vw - 40px)); padding: 10px 18px; border-radius: 14px; background: {{c.toastBg}}; color: {{c.toastFg}}; font-size: 14px; font-weight: 500; text-align: left; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22); backdrop-filter: blur(20px)">{{toast}}</div>
 </sc-if>
 </div>
 </template>
@@ -1235,12 +1468,12 @@
 <div aria-hidden="true" data-s="position: absolute; width: 480px; height: 480px; bottom: -200px; left: -120px; border-radius: 50%; background: {{c.orbC}}; filter: blur(110px)"></div>
 <div data-s="position: absolute; top: 18px; right: 18px; display: flex; gap: 8px">
 <button type="button" data-on-click="{{cycleLang}}" aria-label="{{s.language}}" data-s="display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span>{{s.langShort}}</span></button>
-<button type="button" data-on-click="{{toggleTheme}}" aria-label="{{s.themeToggle}}" data-s="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{themeIcon}}"></path></svg></button>
+<button type="button" data-on-click="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" data-s="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid {{c.stroke}}; background: {{c.glass}}; color: {{c.text}}; cursor: pointer"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{themeIcon}}"></path></svg></button>
 </div>
 <div data-s="position: relative; width: 420px; max-width: 100%; box-sizing: border-box; padding: 28px; border-radius: 24px; background: {{c.sheet}}; border: 1px solid {{c.stroke}}; box-shadow: {{c.shadow}}; backdrop-filter: blur(30px) saturate(180%)">
 <div data-s="display: flex; align-items: center; gap: 10px">
-<div data-s="width: 40px; height: 40px; flex: none; border-radius: 12px; background: #0E7C66; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(14, 124, 102, 0.24)">
-<svg width="27" height="27" viewBox="0 0 24 24" fill="none" role="img" aria-label="Meshport logo"><path d="M5.5 19v-7.5a6.5 6.5 0 0 1 13 0V19" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"></path><circle cx="5.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="18.5" cy="19" r="2.1" fill="#FFFFFF"></circle><circle cx="12" cy="13" r="2.4" fill="#FFC24B"></circle></svg>
+<div data-s="width: 40px; height: 40px; flex: none; border-radius: 12px; background: {{c.accentBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px {{c.glow}}">
+<svg width="24" height="24" viewBox="0 0 64 64" fill="none" role="img" aria-label="Meshport logo"><polygon points="30.42,10.11 12.25,28.28 12.25,20.60" fill="currentColor" opacity="0.58"></polygon><polygon points="51.75,35.72 51.75,43.40 33.58,53.89" fill="currentColor" opacity="0.58"></polygon><polygon points="33.58,10.11 51.75,20.60 51.75,28.28" fill="currentColor" opacity="0.58"></polygon><polygon points="30.42,53.89 12.25,43.40 12.25,35.72" fill="currentColor" opacity="0.58"></polygon><polygon points="39.73,13.67 22.53,30.87 17.23,25.57 33.01,9.78" fill="currentColor"></polygon><polygon points="24.27,50.33 41.47,33.13 46.77,38.43 30.99,54.22" fill="currentColor"></polygon><polygon points="38.43,17.23 51.75,30.54 51.75,41.15 33.13,22.53" fill="currentColor"></polygon><polygon points="25.57,46.77 12.25,33.46 12.25,22.85 30.87,41.47" fill="currentColor"></polygon></svg>
 </div>
 <div>
 <div data-s="font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15">{{brand}}</div>

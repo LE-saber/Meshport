@@ -237,6 +237,14 @@ func (m *Manager) deviceFor(u userInfo) (*store.Device, string) {
 	return d, ""
 }
 
+func (m *Manager) markNodeOnline(node *store.Node, now store.Time) {
+	if node.Status != "online" {
+		m.bus.Publish("frp.node.online", map[string]any{"id": node.ID, "name": node.Name})
+		node.Status = "online"
+	}
+	_, _ = m.db.Exec(`UPDATE frps_nodes SET status='online', last_seen_at=? WHERE id=?`, now, node.ID)
+}
+
 func (m *Manager) handleOp(node *store.Node, op string, raw json.RawMessage) pluginResponse {
 	now := store.Now()
 	switch op {
@@ -259,6 +267,7 @@ func (m *Manager) handleOp(node *store.Node, op string, raw json.RawMessage) plu
 			m.failure(c.User, why, "frpc login on "+node.Name+" from "+c.ClientAddress)
 			return reject(why)
 		}
+		m.markNodeOnline(node, now)
 		m.loginRecord(d.ID, d.Name, ip, true, "frpc "+c.Version)
 		m.log.Info("frpc login", "node", node.Name, "device", d.Name, "addr", c.ClientAddress, "version", c.Version)
 		m.bus.Publish("frp.client.login", map[string]any{"node": node.ID, "device_id": d.ID, "addr": c.ClientAddress})
@@ -278,6 +287,7 @@ func (m *Manager) handleOp(node *store.Node, op string, raw json.RawMessage) plu
 		if d == nil {
 			return reject(why)
 		}
+		m.markNodeOnline(node, now)
 		m.touchSession(c.User.RunID, node.ID, d.ID, now)
 		name := strings.TrimPrefix(c.ProxyName, c.User.User+".")
 		var mp *store.Mapping
@@ -338,6 +348,7 @@ func (m *Manager) handleOp(node *store.Node, op string, raw json.RawMessage) plu
 			_, _ = m.db.Exec(`DELETE FROM frpc_sessions WHERE run_id=?`, c.User.RunID)
 			return reject("configuration changed; reconnect")
 		}
+		m.markNodeOnline(node, now)
 		m.touchSession(c.User.RunID, node.ID, d.ID, now)
 		return allow()
 
@@ -545,9 +556,19 @@ func (m *Manager) pollNode(n *store.Node) int64 {
 				name = strings.TrimPrefix(p.Name, user+".")
 			}
 			var id string
-			if err := m.db.QueryRow(`SELECT id FROM mappings WHERE device_id=? AND name=? AND node_id=?`, user, name, n.ID).Scan(&id); err != nil {
+			var baseIn, baseOut, lastTodayIn, lastTodayOut int64
+			if err := m.db.QueryRow(`SELECT id, base_traffic_in, base_traffic_out, last_today_in, last_today_out FROM mappings WHERE device_id=? AND name=? AND node_id=?`, user, name, n.ID).
+				Scan(&id, &baseIn, &baseOut, &lastTodayIn, &lastTodayOut); err != nil {
 				continue
 			}
+			if p.TodayTrafficIn < lastTodayIn {
+				baseIn += lastTodayIn
+			}
+			if p.TodayTrafficOut < lastTodayOut {
+				baseOut += lastTodayOut
+			}
+			totalIn := baseIn + p.TodayTrafficIn
+			totalOut := baseOut + p.TodayTrafficOut
 			m.statMu.Lock()
 			prev, ok := m.lastSeen[id]
 			m.lastSeen[id] = trafficSample{p.TodayTrafficIn, p.TodayTrafficOut, now}
@@ -565,9 +586,9 @@ func (m *Manager) pollNode(n *store.Node) int64 {
 			if p.Status == "online" {
 				status = "online"
 			}
-			_, _ = m.db.Exec(`UPDATE mappings SET conns=?, traffic_in=?, traffic_out=?, rate_in=?, rate_out=?,
+			_, _ = m.db.Exec(`UPDATE mappings SET conns=?, traffic_in=?, traffic_out=?, base_traffic_in=?, base_traffic_out=?, last_today_in=?, last_today_out=?, rate_in=?, rate_out=?,
 				status=CASE WHEN enabled=0 THEN 'stopped' WHEN status='error' AND ?='offline' THEN 'error' ELSE ? END WHERE id=?`,
-				p.CurConns, p.TodayTrafficIn, p.TodayTrafficOut, rin, rout, status, status, id)
+				p.CurConns, totalIn, totalOut, baseIn, baseOut, p.TodayTrafficIn, p.TodayTrafficOut, rin, rout, status, status, id)
 		}
 	}
 	st.RateBps = rate

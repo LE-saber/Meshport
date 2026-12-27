@@ -9,10 +9,7 @@
   'use strict';
 
   const T = window.MP_THEME;
-  const I = Object.assign(T.icons(), {
-    logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
-    terminal: 'M4 17l6-6-6-6 M12 19h8',
-  });
+  const I = T.icons();
   const DICT = T.dict();
   Object.keys(DICT).forEach((k) => Object.assign(DICT[k], (window.MP_EXTRA || {})[k] || {}));
   DICT.zhCN = window.MP_ZH_CN;
@@ -40,7 +37,10 @@
   const ST = {
     view: 'boot', authMode: 'login', page: 'overview', overlay: null,
     lang: null, theme: null,
-    q: '', devFilter: 'all', commFilter: 'all', frpFilter: 'all', accFilter: 'pending', loginFilter: 'all',
+    q: '', devFilter: 'all', devGroup: '', commFilter: 'all', frpFilter: 'all', accFilter: 'pending', loginFilter: 'all',
+    alertStatus: 'all', alertSev: 'all',
+    auditQ: '', auditAction: '', auditLimit: 30,
+    loginLimit: 25, failLimit: 25, logLimit: 100, alertLimit: 25, secAlertLimit: 20, bkLimit: 15,
     aclMode: 'allow', aclDraft: '', range: '24h', logLv: 'all', paused: false, hov: null,
     toast: '', cf: null, fm: null, mf: null, drawerId: null, busy: {}, pageErr: '',
     au: { user: '', pw: '', totp: '', needTotp: false, err: '', busy: false, mfa: null },
@@ -64,14 +64,40 @@
     raf = requestAnimationFrame(() => { raf = 0; draw(); });
   }
   function set(o) { Object.assign(ST, o); render(); }
+  function applyCssVars(c) {
+    if (!document || !document.documentElement || !document.documentElement.style || typeof document.documentElement.style.setProperty !== 'function') return;
+    const st = document.documentElement.style;
+    st.setProperty('--mp-bg', c.bg);
+    st.setProperty('--mp-surface', c.input);
+    st.setProperty('--mp-popover', c.popover || c.sheet);
+    st.setProperty('--mp-text', c.text);
+    st.setProperty('--mp-muted', c.muted);
+    st.setProperty('--mp-faint', c.faint);
+    st.setProperty('--mp-divider', c.hair);
+    st.setProperty('--mp-control-border', c.field);
+    st.setProperty('--mp-accent', c.accent);
+    st.setProperty('--mp-accent-bg', c.accentBg);
+    st.setProperty('--mp-on-accent', '#FFFFFF');
+    st.setProperty('--mp-option-hover', c.optHover || c.tile);
+    st.setProperty('--mp-option-selected', c.optSel || c.accentSoft);
+    st.setProperty('--mp-option-selected-text', c.optSelFg || c.text);
+    st.setProperty('--mp-danger', c.crit);
+    st.setProperty('--mp-scrim', c.scrim);
+    st.setProperty('--mp-pop-shadow', c.popShadow || c.shadow);
+    st.setProperty('--mp-focus', c.accent);
+  }
   function draw() {
     if (!R) return;
     const c = T.pal(dark(), accentKey());
-    document.body.style.background = c.bg;
-    document.documentElement.style.colorScheme = dark() ? 'dark' : 'light';
-    document.documentElement.lang = LANG_TAGS[ST.lang] || 'en';
+    applyCssVars(c);
+    if (document.body && document.body.style) document.body.style.background = c.bg;
+    if (document.documentElement && document.documentElement.style) document.documentElement.style.colorScheme = dark() ? 'dark' : 'light';
+    if (document.documentElement) document.documentElement.lang = LANG_TAGS[ST.lang] || 'en';
+    const logEl = ST.view === 'admin' && ST.page === 'monitor' && !ST.paused && typeof document.querySelector === 'function' ? document.querySelector('[role="log"]') : null;
+    const stickBottom = logEl ? (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 48 : false;
     if (ST.view === 'admin') R.render('admin', adminVals(c));
     else if (ST.view === 'auth') R.render('auth', authVals(c));
+    if (logEl && stickBottom) logEl.scrollTop = logEl.scrollHeight;
   }
   let toastT = 0;
   function flash(msg) {
@@ -203,9 +229,16 @@
     applySettings();
   }
   function toggleTheme() {
-    const next = dark() ? 'light' : 'dark';
-    pref('mp.theme', next);
-    set({ theme: next });
+    const cur = ST.theme || 'system';
+    const next = cur === 'system' ? 'light' : cur === 'light' ? 'dark' : 'system';
+    pref('mp.theme', next === 'system' ? null : next);
+    set({ theme: next === 'system' ? null : next });
+  }
+  function themeMeta() {
+    const s = S();
+    if (ST.theme === 'light') return { icon: I.sun, label: s.themeLight };
+    if (ST.theme === 'dark') return { icon: I.moon, label: s.themeDark };
+    return { icon: I.monitor, label: s.themeSystem };
   }
 
   // ---------------------------------------------------------------- auth flow
@@ -281,9 +314,10 @@
       Object.assign(au, { title: s.enrollTitle, sub: s.enrollSub, err: tok ? '' : s.badLink, hasErr: !tok,
         rows: tok ? [row(s.serverUrl, srv), row(s.enrollCode, tok), row(s.cliCmd, 'meshport setup --server ' + srv + ' --enroll ' + tok)] : [] });
     }
+    const tm = themeMeta();
     return {
       c, s, I, au, font: FONTS[ST.lang], langTag: LANG_TAGS[ST.lang], brand: D.settings.console_name || 'Meshport',
-      themeIcon: dark() ? I.sun : I.moon, cycleLang, toggleTheme, logout, hasToast: !!ST.toast, toast: ST.toast,
+      themeIcon: tm.icon, themeLabel: tm.label, cycleLang, toggleTheme, logout, hasToast: !!ST.toast, toast: ST.toast,
     };
   }
 
@@ -295,13 +329,13 @@
   function go(p) {
     return () => {
       if (location.hash !== '#/' + p) location.hash = '#/' + p;
-      else set({ page: p, overlay: null, hov: null });
+      else set({ page: p, overlay: null, hov: null, q: '' });
     };
   }
   window.addEventListener('hashchange', () => {
     if (ST.view !== 'admin') return;
     const p = route();
-    if (p !== ST.page) { set({ page: p, overlay: null, hov: null, pageErr: '' }); loadPage(); }
+    if (p !== ST.page) { set({ page: p, overlay: null, hov: null, pageErr: '', q: '' }); loadPage(); }
   });
 
   async function boot() {
@@ -340,12 +374,13 @@
   function pagePaths(p) {
     switch (p) {
       case 'overview': return ['overview', 'metrics/p2p'];
-      case 'devices': return ['devices', 'groups', 'users'];
+      case 'devices': return ['devices', 'groups', 'users', 'enroll-tokens'];
       case 'comms': return ['sessions'];
       case 'frp': return ['frp/nodes', 'frp/clients', 'frp/mappings', 'devices'];
       case 'access': return ['grants', 'levels', 'users', 'devices'];
-      case 'security': return ['security/logins', 'alerts', 'security/keys', 'security/mfa', 'security/tokens', 'security/acl', 'security/bans', 'users'];
-      case 'monitor': return ['metrics?range=' + ST.range, 'metrics/p2p', 'failures', 'logs?limit=200', 'alerts'];
+      case 'security': return ['security/logins', 'alerts', 'security/keys', 'security/mfa', 'security/tokens', 'security/acl', 'security/bans', 'users']
+        .concat(isAdmin() ? ['security/sessions'] : []);
+      case 'monitor': return ['metrics?range=' + ST.range, 'metrics/p2p', 'failures', 'logs?limit=200', 'alerts', 'audit?limit=200'];
       case 'system': return ['system/status', 'system/versions', 'system/db', 'system/backups', 'system/webhooks', 'system/update', 'system/settings', 'system/endpoints', 'metrics?range=live']
         .concat(isAdmin() ? ['system/api-keys'] : []);
       default: return [];
@@ -365,7 +400,7 @@
       if (r.status === 'fulfilled') D[k] = r.value;
       else if (r.reason && r.reason.status !== 401) err = err || r.reason.message;
     });
-    if (page === 'monitor' && D.logs) logs = (D.logs.items || []).slice();
+    if (page === 'monitor' && D.logs && !ST.paused) logs = (D.logs.items || []).slice();
     if (D['system/settings']) D.settings = Object.assign({}, D.settings, D['system/settings'].settings);
     if (D['system/status']) { D.status = D['system/status']; LIVE.statusAt = Date.now(); }
     if (D['system/update']) D.update = D['system/update'];
@@ -427,7 +462,9 @@
       render();
       if (LIVE.ws !== ws || ST.view !== 'admin') return;
       LIVE.retry = Math.min(LIVE.retry + 1, 6);
-      setTimeout(() => { if (LIVE.ws === ws && ST.view === 'admin') startStream(); }, 1000 * Math.pow(2, LIVE.retry - 1));
+      const base = 1000 * Math.pow(2, LIVE.retry - 1);
+      const jitter = Math.floor(Math.random() * Math.min(2000, base * 0.4));
+      setTimeout(() => { if (LIVE.ws === ws && ST.view === 'admin') startStream(); }, base + jitter);
     };
     ws.onmessage = (m) => {
       let ev;
@@ -695,23 +732,96 @@
     });
   }
 
-  function hookForm() {
+  function groupForm(g) {
+    const s = S();
+    openForm({
+      title: g ? s.groupEdit + ' · ' + g.name : s.groupAdd, saveLabel: g ? s.save : s.create,
+      values: { name: g ? g.name : '', description: g ? (g.description || '') : '' },
+      fields: [
+        { k: 'name', label: s.fName, full: true },
+        { k: 'description', label: s.groupDesc, full: true },
+      ],
+      onSave: async (v) => {
+        const name = v.name.trim();
+        const description = v.description.trim();
+        if (g) await api('PATCH', '/admin/groups/' + g.id, { name, description });
+        else await api('POST', '/admin/groups', { name, description });
+        flash(F(s.tGroupSaved, { name }));
+        reloadSoon(100);
+      },
+    });
+  }
+
+  function grantApproveForm(g) {
+    const s = S();
+    openForm({
+      title: s.approveGrantTitle + ' · ' + (g.target || ''), saveLabel: s.approve,
+      values: { duration: g.duration || '7d', note: '' },
+      fields: [
+        { type: 'info', label: s.thTarget, value: (g.target || '—') + ' ← ' + (g.requester || '—'), full: true, copy: false },
+        { k: 'duration', label: s.fDuration, type: 'seg', opts: durOpts(), full: true },
+        { k: 'note', label: s.approveGrantNote, full: true },
+      ],
+      onSave: async (v) => {
+        const tl = s['lv' + String(g.level || '').charAt(0).toUpperCase() + String(g.level || '').slice(1)] || g.level;
+        await api('POST', '/admin/grants/' + g.id + '/approve', { duration: v.duration, note: v.note.trim() });
+        flash(F(s.tApproved, { target: g.target, level: tl }));
+        reloadSoon(100);
+      },
+    });
+  }
+
+  function hookForm(h) {
     const s = S();
     const types = (D['system/webhooks'] && D['system/webhooks'].event_types) || [];
     openForm({
-      title: s.hookNew, saveLabel: s.create, values: { url: 'https://', name: '', events: 'alert.*' },
+      title: h ? s.webhookEdit : s.hookNew, saveLabel: h ? s.save : s.create,
+      values: {
+        url: h ? h.url : 'https://',
+        name: h ? (h.name || '') : '',
+        events: h ? ((h.events || []).join(', ') || '') : 'alert.*',
+        enabled: h ? !!h.enabled : true,
+      },
       fields: [
         { k: 'url', label: s.fUrl, full: true, mono: true },
         { k: 'name', label: s.fName },
         { k: 'events', label: s.fEvents, hint: s.fEventsHint + (types.length ? ' · ' + types.slice(0, 8).join(', ') + '…' : ''), mono: true },
+        { k: 'enabled', label: s.fEnabled, type: 'switch', full: true },
       ],
       onSave: async (v) => {
         const events = v.events.split(',').map((x) => x.trim()).filter(Boolean);
-        const r = await api('POST', '/admin/system/webhooks', { url: v.url.trim(), name: v.name.trim(), events, enabled: true });
+        const body = { url: v.url.trim(), name: v.name.trim(), events, enabled: !!v.enabled };
+        if (h) {
+          await api('PATCH', '/admin/system/webhooks/' + h.id, body);
+          flash(s.saved);
+          reloadSoon(100);
+          return true;
+        }
+        const r = await api('POST', '/admin/system/webhooks', body);
         reloadSoon(100);
         setTimeout(() => infoSheet(s.hookCreated, s.hookSecretDesc, [[s.signSecret, r.secret]]), 0);
       },
     });
+  }
+
+  async function webhookDeliveriesSheet(h) {
+    const s = S();
+    try {
+      const r = await GET('system/webhooks/' + encodeURIComponent(h.id) + '/deliveries?limit=100');
+      const list = (r && r.items) || [];
+      if (!list.length) {
+        infoSheet(s.webhookDeliveries + ' · ' + (h.name || h.url), s.noDeliveries, [[h.url, s.noDeliveries, false]]);
+        return;
+      }
+      const rows = list.map((d) => [
+        fmtFull(d.created_at) + ' · ' + (d.event_type || '—'),
+        'HTTP ' + (d.status || 0) + ' · ' + (d.duration_ms || 0) + ' ms' + (d.error ? '\n' + d.error : ''),
+        false,
+      ]);
+      infoSheet(s.webhookDeliveries + ' · ' + (h.name || h.url), list.length + ' entries', rows);
+    } catch (e) {
+      flash(e.message);
+    }
   }
 
   function nodeForm(n) {
@@ -760,6 +870,7 @@
         message_retention_days: String(st.message_retention_days || ''), file_retention_hours: String(st.file_retention_hours || ''),
         backup_hour: String(st.backup_hour == null ? '' : st.backup_hour), backup_keep: String(st.backup_keep || ''), session_hours: String(st.session_hours || ''),
         device_token_hours: String(st.device_token_hours || ''), abnormal_fail_limit: String(st.abnormal_fail_limit || ''), language: st.language || 'en',
+        theme: st.theme || 'system',
       },
       fields: [
         { k: 'console_name', label: s.setConsoleName, full: true },
@@ -767,6 +878,7 @@
         { k: 'default_level', label: s.setDefaultLevel, type: 'seg', opts: levelOpts() },
         { k: 'discovery_scope', label: s.setDiscovery, type: 'seg', opts: [{ v: 'all', label: s.discAll }, { v: 'group', label: s.discGroup }, { v: 'user', label: s.discUser }] },
         { k: 'language', label: s.setLang, type: 'seg', opts: [{ v: 'zh-TW', label: '繁體中文' }, { v: 'zh-CN', label: '简体中文' }, { v: 'ja', label: '日本語' }, { v: 'en', label: 'English' }] },
+        { k: 'theme', label: s.setTheme, type: 'seg', opts: [{ v: 'system', label: s.themeSystem }, { v: 'light', label: s.themeLight }, { v: 'dark', label: s.themeDark }], full: true },
         { k: 'relay_enabled', label: s.setRelay, hint: s.setRelayHint, type: 'switch', full: true },
         { k: 'relay_max_file_mb', label: s.setRelayMax, type: 'number' }, { k: 'message_retention_days', label: s.setMsgRet, type: 'number' },
         { k: 'file_retention_hours', label: s.setFileRet, type: 'number' }, { k: 'abnormal_fail_limit', label: s.setFailLimit, type: 'number' },
@@ -970,14 +1082,18 @@
     const meName = meU.display_name || meU.username || '—';
     const me = { name: meName, ini: (meU.username || '?').slice(0, 2).toUpperCase(), role: role() === 'admin' ? s.superAdmin : roleLabel(role()) };
 
+    const tm = themeMeta();
     const V = {
       s, c, I, font: FONTS[ST.lang], langTag: LANG_TAGS[ST.lang], brand: D.settings.console_name || 'Meshport',
-      themeIcon: dark() ? I.sun : I.moon, cycleLang, toggleTheme, logout, openAccount: accountSheet,
+      themeIcon: tm.icon, themeLabel: tm.label, cycleLang, toggleTheme, logout, openAccount: accountSheet,
       nav, pageTitle: cur[2], pageSub: cur[3], pageErr: ST.pageErr, hasPageErr: !!ST.pageErr,
       isOverview: page === 'overview', isDevices: page === 'devices', isComms: page === 'comms', isFrp: page === 'frp',
       isAccess: page === 'access', canGrant: page === 'access' && canOp, isSecurity: page === 'security', isMonitor: page === 'monitor', isSystem: page === 'system',
       showLive: (page === 'overview' || page === 'comms') && LIVE.wsOn, isAdmin: admin,
-      q: ST.q, setQ: (e) => set2({ q: e.target.value }),
+      readOnly: canOp ? 'false' : 'true', writeHint: canOp ? '' : s.viewerReadOnly,
+      notAdmin: admin ? 'false' : 'true', adminHint: admin ? '' : s.adminOnly,
+      mfaDisabled: admin ? 'false' : 'true', mfaHint: admin ? '' : s.adminOnly,
+      q: ST.q, hasQ: !!ST.q, clearQ: () => set2({ q: '' }), setQ: (e) => set2({ q: e.target.value }),
       goAlerts: go2('monitor'), goSystem: go2('system'), goAccess: go2('access'), goMonitor: go2('monitor'),
       envLabel: host, hasOpenAlerts: openAlerts.length > 0, srv, me,
       addDevice: enrollForm, exportAudit, addNode: () => nodeForm(null), grantDirect: grantForm,
@@ -1012,7 +1128,7 @@
     const openDrawer = (d) => { set2({ overlay: 'drawer', drawerId: d.id }); loadDevice(d.id); };
     const grantAct = (g, what) => {
       const tl = lvLabel[g.level] || g.level;
-      if (what === 'approve') return act(() => api('POST', '/admin/grants/' + g.id + '/approve', {}), F(s.tApproved, { target: g.target, level: tl }));
+      if (what === 'approve') return grantApproveForm(g);
       if (what === 'reject') return act(() => api('POST', '/admin/grants/' + g.id + '/reject', {}), F(s.tRejected, { app: g.requester }));
       return confirmBox(s.cfRevoke, F(s.cfRevokeBody, { target: g.target, level: tl }), s.revoke, () => act(() => api('POST', '/admin/grants/' + g.id + '/revoke', {}), F(s.tRevoked, { target: g.target })));
     };
@@ -1084,14 +1200,19 @@
     if (page === 'devices') {
       const counts = (D.devices && D.devices.counts) || {};
       const f = ST.devFilter;
-      const match = devList.filter((d) => f === 'all' || devState(d) === f).filter((d) => has([d.name, d.did, d.ip, d.lan_ip, d.user, d.group, d.os].join(' ')));
+      const gList = items('groups');
+      const gFilter = ST.devGroup;
+      const match = devList
+        .filter((d) => f === 'all' || devState(d) === f)
+        .filter((d) => !gFilter || d.group_id === gFilter || d.group === gFilter)
+        .filter((d) => has([d.name, d.did, d.ip, d.lan_ip, d.user, d.group, d.os].join(' ')));
       V.devRows = match.map((d, i) => {
         const k = devState(d);
         const tg = { pending: [s.approve, I.check, c.ok], banned: [s.unban, I.play, c.ok], disabled: [s.enable, I.play, c.ok], online: [s.disable, I.ban, c.warn], offline: [s.disable, I.ban, c.warn] }[k];
         return Object.assign({
           name: d.name, did: d.did, os: d.os || '—', ip: d.ip || '—', lan: d.lan_ip || '', icon: kindIcon(d.kind), user: d.user || '—', group: d.group || '—',
           last: k === 'online' ? s.onlineNow : d.last_seen_at ? ago(d.last_seen_at) : '—', div: i ? c.hair : 'transparent', op: k === 'disabled' || k === 'banned' ? 0.55 : 1,
-          detail: () => openDrawer(d), toggle: () => toggleDev(d), toggleLabel: tg[0], toggleIcon: tg[1], toggleFg: tg[2], remove: () => removeDev(d),
+          detail: () => openDrawer(d), toggle: () => { if (canOp) toggleDev(d); }, toggleLabel: tg[0], toggleIcon: tg[1], toggleFg: tg[2], remove: () => { if (canOp) removeDev(d); },
         }, devStatus(d), lv(d.level));
       });
       const segOpts = [['all', s.all + ' ' + (counts.all || devList.length)], ['online', s.online + ' ' + (counts.online || 0)], ['offline', s.offline + ' ' + (counts.offline || 0)]];
@@ -1099,8 +1220,30 @@
       segOpts.push(['disabled', s.disabled + ' ' + (counts.disabled || 0)]);
       if (counts.banned) segOpts.push(['banned', s.stBanned + ' ' + counts.banned]);
       V.devSeg = seg(segOpts, f, (v) => set2({ devFilter: v }));
+      V.devGroup = gFilter;
+      V.devGroupOpts = [{ v: '', label: s.allGroups }].concat(gList.map((g) => ({ v: g.id, label: g.name })));
+      V.setDevGroup = (e) => set2({ devGroup: e.target.value });
       V.devEmpty = V.devRows.length === 0;
       V.devShowing = F(s.showing, { n: V.devRows.length, total: devList.length });
+
+      V.addGroup = () => { if (canOp) groupForm(null); };
+      V.groupRows = gList.filter((g) => has([g.name, g.description].join(' '))).map((g) => ({
+        name: g.name, desc: g.description || '—', count: g.devices != null ? g.devices : devList.filter((d) => d.group_id === g.id || d.group === g.name).length,
+        edit: () => { if (canOp) groupForm(g); },
+        remove: () => { if (canOp) confirmBox(s.cfDelGroup, F(s.cfDelGroupBody, { name: g.name }), s.delete, () => act(() => api('DELETE', '/admin/groups/' + g.id), F(s.tGroupDeleted, { name: g.name }))); },
+      }));
+      V.groupEmpty = V.groupRows.length === 0;
+
+      const enr = items('enroll-tokens').filter((e) => has([e.note, e.user, e.group, e.level].join(' ')));
+      V.enrollCount = String(enr.length);
+      V.enrollRows = enr.map((e) => Object.assign({
+        note: e.note || e.id,
+        uses: F(s.usesLeft, { n: e.uses_left }),
+        meta: [e.user, e.group, e.expires_at ? F(s.expiresAt, { d: fmtTime(e.expires_at) }) : ''].filter(Boolean).join(' · ') || '—',
+        copy: () => copy(String((D.status && D.status.enrollment_url) || (D.status && D.status.public_url) || location.origin)),
+        remove: () => { if (canOp) confirmBox(s.cfDelEnroll, s.cfDelEnrollBody, s.revoke, () => act(() => api('DELETE', '/admin/enroll-tokens/' + e.id), s.tEnrollDeleted)); },
+      }, lv(e.level)));
+      V.enrollEmpty = V.enrollRows.length === 0;
     }
 
     // ---------- device drawer
@@ -1114,6 +1257,16 @@
           const p = pathInfo[x.path] || pathInfo.idle;
           return { kind: p[0], fg: p[1], bg: p[2], text: x.a_id === dd.id ? x.b : x.a, meta: x.latency_ms == null ? '—' : x.latency_ms + ' ms' };
         }).concat(((det && det.mappings) || []).map((m) => ({ kind: 'FRP', fg: c.accent, bg: c.accentSoft, text: m.name, meta: String(m.public_addr || '').replace(/^https?:\/\//, '') })));
+        const hasBackup = !!dd.has_key_backup;
+        const conn = det && det.connection;
+        const devLogins = ((det && det.logins) || []).slice(0, 10).map((lg) => ({
+          ip: lg.ip || '—', st: lg.success ? s.resOk : (lg.reason || s.stFailed), fg: lg.success ? c.ok : c.crit, t: fmtTime(lg.at),
+        }));
+        const gStLbl = { pending: s.stPending, approved: s.stApproved, rejected: s.stRejected, revoked: s.stRevoked, expired: s.stExpired };
+        const devGrants = ((det && det.grants) || []).slice(0, 10).map((gr) => ({
+          level: lvLabel[gr.level] || gr.level, dur: gr.duration || '—', st: gStLbl[gr.status] || gr.status, fg: gr.status === 'approved' ? c.ok : gr.status === 'pending' ? c.warn : c.muted, t: fmtTime(gr.created_at),
+        }));
+        const migDisabled = !!dd.online || hasBackup;
         V.dv = Object.assign({
           name: dd.name, did: dd.did, icon: kindIcon(dd.kind),
           facts: [
@@ -1121,37 +1274,47 @@
             { label: s.publicIp, value: dd.ip || '—' }, { label: s.lanIp, value: dd.lan_ip || '—' },
             { label: s.thLastSeen, value: k === 'online' ? s.onlineNow : ago(dd.last_seen_at) }, { label: s.registered, value: fmtDate(dd.registered_at) },
             { label: s.keyFp, value: dd.fingerprint || '—' }, { label: 'Client', value: [dd.client_version, dd.nat_type].filter(Boolean).join(' · ') || '—' },
+            { label: s.keyBackup, value: hasBackup ? s.backupExists : s.backupMissing },
           ],
+          hasConn: !!conn,
+          connInfo: conn ? (conn.ip || '—') + (conn.since ? ' · ' + s.connSince + ' ' + fmtTime(conn.since) + ' (' + fmtDur((Date.now() - new Date(conn.since).getTime()) / 1000) + ')' : '') : '',
+          hasLogins: devLogins.length > 0, logins: devLogins,
+          hasGrants: devGrants.length > 0, grants: devGrants,
           lvSeg: seg([['guest', s.lvGuest], ['member', s.lvMember], ['admin', s.lvAdmin]], dd.level, (v) => {
-            if (v === dd.level) return;
+            if (!canOp || v === dd.level) return;
             act(() => api('PATCH', '/admin/devices/' + dd.id, { level: v }), F(s.tLevelSet, { name: dd.name, level: lvLabel[v] }), () => loadDevice(dd.id));
           }),
           links, noLinks: links.length === 0, isPending: k === 'pending', online: k === 'online' && canOp, canToggle: k !== 'pending' && k !== 'banned',
           approve: () => approveDev(dd), reject: () => rejectDev(dd), edit: () => deviceEditForm(dd), command: () => commandForm(dd),
           toggle: () => toggleDev(dd).then(() => loadDevice(dd.id)), toggleLabel: k === 'disabled' ? s.enable : s.disable, toggleIcon: k === 'disabled' ? I.play : I.ban,
-          canMigrate:isAdmin() && dd.status==='active' && /^Android/i.test(dd.os||'') && D.status && D.status.enrollment_secure,
-          migrationLabel:({zh:'遷移舊版',zhCN:'迁移旧版',ja:'旧版から移行',en:'Migrate legacy app'})[ST.lang],
-          migrate:()=>{
-            const title=dd.name+' · '+dd.did;
-            const desc=({zh:'先關閉舊程式。新裝置使用此碼後舊金鑰失效，保留裝置編號與權限，不轉移聊天。已有備份請用復原碼。',zhCN:'先退出旧客户端。新设备使用此码后旧密钥失效，保留设备编号和权限，不迁移聊天。已有备份请用恢复码。',ja:'旧アプリを終了してください。コード使用後に旧鍵は無効になります。ID と権限は維持されますが、履歴は移行されません。バックアップがあれば復元コードを使ってください。',en:'Quit the old client. Redeeming replaces its keys and preserves ID and access, without chat history. Use recovery instead if backed up.'})[ST.lang];
-            openForm({title,desc,saveLabel:s.create,values:{password:'',totp:''},fields:[
-              {k:'password',type:'password',label:s.password,ac:'current-password',full:true},
-              {k:'totp',label:'TOTP · MFA',ac:'one-time-code',full:true}
-            ],onSave:async v=>{
-              const r=await api('POST','/admin/devices/'+encodeURIComponent(dd.id)+'/migration',{did:dd.did,password:v.password,totp:v.totp});
-              const hint=({zh:'10 分鐘內有效，限用一次。請在新 Android 客戶端掃碼。',zhCN:'10 分钟内有效，仅限一次。用新 Android 客户端扫码，请勿分享。',ja:'新しい Android 端末で読み取ってください。10 分間、1 回限り。',en:'Scan in the new Android client. Single use, expires in 10 minutes. Keep private.'})[ST.lang];
-              setTimeout(()=>openForm({title,desc:hint,noCancel:true,saveLabel:s.close,fields:[{type:'image',label:title,value:r.qr_png,full:true},{type:'info',label:s.enrollCode,value:r.code,copy:true,full:true}]}),0);
+          canMigrate: admin && dd.status === 'active' && /^Android/i.test(dd.os || '') && D.status && D.status.enrollment_secure,
+          migrateDisabled: migDisabled ? 'true' : 'false',
+          migrateHint: hasBackup ? s.migrateHasBackupHint : dd.online ? s.migrateOnlineHint : '',
+          migrationLabel: s.migrationLabel,
+          migrate: () => {
+            if (migDisabled) { flash(hasBackup ? s.migrateHasBackupHint : s.migrateOnlineHint); return; }
+            const title = dd.name + ' · ' + dd.did;
+            openForm({ title, desc: s.migrationDesc, saveLabel: s.create, values: { password: '', totp: '' }, fields: [
+              { k: 'password', type: 'password', label: s.password, ac: 'current-password', full: true },
+              { k: 'totp', label: 'TOTP · MFA', ac: 'one-time-code', full: true },
+            ], onSave: async (v) => {
+              const r = await api('POST', '/admin/devices/' + encodeURIComponent(dd.id) + '/migration', { did: dd.did, password: v.password, totp: v.totp });
+              setTimeout(() => openForm({ title, desc: s.migrationHint, noCancel: true, saveLabel: s.close, fields: [{ type: 'image', label: title, value: r.qr_png, full: true }, { type: 'info', label: s.enrollCode, value: r.code, copy: true, full: true }] }), 0);
               return true;
-            }});
+            } });
           },
-          canRecover:isAdmin() && dd.status==='active',
-          recoveryLabel:({zh:'復原碼',zhCN:'恢复码',ja:'復元コード',en:'Recovery code'})[ST.lang],
-          recover:async()=>{
-            try{
-              const r=await api('GET','/admin/devices/'+encodeURIComponent(dd.id)+'/recovery');
-              const label=({zh:'在新裝置掃碼並輸入密鑰密碼。請勿分享。',zhCN:'在新设备扫码并输入密钥密码。请勿分享。',ja:'新しい端末で読み取り、鍵のパスワードを入力してください。',en:'Scan on the new device and enter the key password. Keep this code private.'})[ST.lang];
-              openForm({title:dd.name,desc:label,noCancel:true,saveLabel:s.close,fields:[{type:'image',label:dd.name,value:r.qr_png,full:true},{type:'info',label:dd.name,value:r.code,copy:true,full:true}]})
-            }catch(e){flash(({zh:'找不到備份，請先在原裝置設定中備份。',zhCN:'未找到备份，请先在原设备设置中备份。',ja:'バックアップを確認してください。',en:'Check that this device has a key backup.'})[ST.lang])}
+          canRecover: admin && dd.status === 'active',
+          recoverDisabled: hasBackup ? 'false' : 'true',
+          recoverHint: hasBackup ? '' : s.recoveryMissing,
+          recoveryLabel: s.recoveryLabel,
+          recover: async () => {
+            if (!hasBackup) { flash(s.recoveryMissing); return; }
+            try {
+              const r = await api('GET', '/admin/devices/' + encodeURIComponent(dd.id) + '/recovery');
+              openForm({ title: dd.name, desc: s.recoveryDesc, noCancel: true, saveLabel: s.close, fields: [{ type: 'image', label: dd.name, value: r.qr_png, full: true }, { type: 'info', label: dd.name, value: r.code, copy: true, full: true }] });
+            } catch (e) {
+              flash(e.message || s.recoveryMissing);
+            }
           },
           rotate: () => act(() => api('POST', '/admin/devices/' + dd.id + '/rotate-key', {}), F(s.tRotateReq, { name: dd.name }), () => loadDevice(dd.id)),
           banLabel: k === 'banned' ? s.unban : s.banDevice, banIcon: k === 'banned' ? I.play : I.ban,
@@ -1269,14 +1432,21 @@
       const setMf = (k) => (e) => set2({ mf: Object.assign({}, ST.mf, { [k]: e.target.value }) });
       const pickMf = (k) => (v) => set2({ mf: Object.assign({}, ST.mf, { [k]: v }) });
       const eligible = devList.filter((d) => d.status === 'active' && (d.level === 'member' || d.level === 'admin'));
+      const domPreview = [f.subdomain ? f.subdomain + (node.subdomain_host ? '.' + node.subdomain_host : '') : '', f.domains].filter(Boolean).join(', ');
       V.mf = {
-        title: f.id ? s.editMapping : s.newMapping, name: f.name, client: f.device, lip: f.lip, lport: f.lport, remote: f.remote,
-        remoteLabel: web ? s.domain : secret ? s.secretKey : s.remotePort,
-        preview: web ? f.proto + '://' + (f.remote || '…') + '  →  ' + f.lip + ':' + f.lport : secret ? s.stcpPreview : (node.public_addr || '…') + ':' + (f.remote || '…') + '  →  ' + f.lip + ':' + f.lport,
+        title: f.id ? s.editMapping : s.newMapping, name: f.name, client: f.device, lip: f.lip, lport: f.lport,
+        remote: f.remote, subdomain: f.subdomain || '', domains: f.domains || '', secretKey: f.secretKey || '',
+        bw: f.bw || '', isWeb: web, isPort: !web && !secret, isSecret: secret,
+        canCopySecret: !!(f.secretKey && String(f.secretKey).trim()),
+        copySecret: () => copy(String(f.secretKey || '')),
+        encSw: sw(f.useEncryption !== false, () => set2({ mf: Object.assign({}, ST.mf, { useEncryption: !(f.useEncryption !== false) }) }), s.fUseEncryption),
+        compSw: sw(!!f.useCompression, () => set2({ mf: Object.assign({}, ST.mf, { useCompression: !f.useCompression }) }), s.fUseCompression),
+        preview: web ? f.proto + '://' + (domPreview || '…') + '  →  ' + f.lip + ':' + f.lport : secret ? s.stcpPreview + (f.secretKey ? ' · ' + f.secretKey : '') : (node.public_addr || '…') + ':' + (f.remote || '…') + '  →  ' + f.lip + ':' + f.lport,
         clients: (f.id ? devList.filter((d) => d.id === f.device) : eligible).map((d) => ({ v: d.id, label: d.name + ' · ' + (lvLabel[d.level] || d.level) })),
         protoSeg: seg([['http', 'HTTP'], ['https', 'HTTPS'], ['tcp', 'TCP'], ['udp', 'UDP'], ['stcp', 'STCP'], ['xtcp', 'XTCP']], f.proto, pickMf('proto')),
         srvSeg: seg(nodes.map((n) => [n.id, n.name]), f.node, pickMf('node')),
-        setName: setMf('name'), setClient: setMf('device'), setLip: setMf('lip'), setLport: setMf('lport'), setRemote: setMf('remote'),
+        setName: setMf('name'), setClient: setMf('device'), setLip: setMf('lip'), setLport: setMf('lport'),
+        setRemote: setMf('remote'), setSubdomain: setMf('subdomain'), setDomains: setMf('domains'), setSecretKey: setMf('secretKey'), setBw: setMf('bw'),
         saveLabel: f.busy ? '…' : f.id ? s.save : s.create, err: f.err, hasErr: !!f.err, save: saveMap,
       };
       V.hasMapModal = true;
@@ -1313,7 +1483,7 @@
         const l = lv(k);
         return { label: l.lvLabel, fg: l.lvFg, bg: l.lvBg, desc: s['lv' + k.charAt(0).toUpperCase() + k.slice(1) + 'Desc'], count: lvMap[k] ? lvMap[k].devices : 0 };
       });
-      V.userRows = items('users').map((u) => Object.assign({
+      V.userRows = items('users').filter((u) => has([u.username, u.display_name, u.email, u.role].join(' '))).map((u) => Object.assign({
         name: u.display_name ? u.display_name + ' · ' + u.username : u.username, ini: u.username.slice(0, 2).toUpperCase(), devices: u.devices || '—', op: u.disabled ? 0.55 : 1,
         canEdit: admin, edit: () => userForm(u),
       }, roleLv(u.role), u.mfa_enabled ? st('ok', 'TOTP') : st('warn', s.mfaNone)));
@@ -1325,17 +1495,40 @@
       const logins = items('security/logins');
       const f = ST.loginFilter;
       const abnN = logins.filter((l) => l.abnormal && minsAgo(l.at) < 1440).length;
-      V.loginRows = logins.filter((l) => f === 'all' || l.abnormal).filter((l) => has([l.subject, l.ip, l.user_agent].join(' '))).slice(0, 10).map((l) => Object.assign({
+      const filteredLogins = logins.filter((l) => f === 'all' || l.abnormal).filter((l) => has([l.subject, l.ip, l.user_agent, l.reason, l.abnormal_reason].join(' ')));
+      V.loginRows = filteredLogins.slice(0, ST.loginLimit).map((l) => Object.assign({
         t: fmtTime(l.at), user: l.subject || '—', ip: l.ip || '—', loc: (l.kind === 'device' ? s.thDevice : s.thAccount) + ' · ' + (l.method || '—'),
         client: shortUA(l.user_agent), abn: !!l.abnormal, abnLabel: l.abnormal_reason || s.abnormal, rowBg: l.abnormal ? c.abnRow : 'transparent',
-        canUnblock: !l.success && l.kind === 'user' && canOp && !!l.ip,
-        unblock: () => act(() => api('POST', '/admin/security/unblock', { ip: l.ip }), s.unblock + ' · ' + l.ip),
+        canUnblock: !l.success && canOp && !!(l.ip || l.subject),
+        unblock: () => act(() => api('POST', '/admin/security/unblock', l.ip ? { ip: l.ip } : { subject: l.subject }), s.unblock + ' · ' + (l.ip || l.subject)),
       }, l.success ? st('ok', s.resOk) : st('crit', l.reason ? s.stFailed + ' · ' + l.reason : s.stFailed)));
+      V.loginHasMore = filteredLogins.length > ST.loginLimit;
+      V.loginMoreLabel = F(s.showMore, { n: Math.max(0, filteredLogins.length - ST.loginLimit) });
+      V.loginMore = () => set2({ loginLimit: ST.loginLimit + 25 });
       V.loginSeg = seg([['all', s.all], ['abn', s.abnormal + ' ' + logins.filter((l) => l.abnormal).length]], f, (v) => set2({ loginFilter: v }));
-      const alerts = items('alerts').filter((a) => a.status !== 'resolved');
-      V.secAlerts = alerts.slice(0, 6).map((a) => Object.assign({ title: a.title, t: fmtTime(a.created_at) }, sevMap[a.severity] || sevMap.info));
-      if (!V.secAlerts.length) V.secAlerts = [Object.assign({ title: s.alertsNone, t: s.now }, sevMap.info)];
-      const keys = items('security/keys');
+
+      V.alertStatus = ST.alertStatus;
+      V.alertStatusOpts = [{ v: 'all', label: s.allStatuses }, { v: 'open', label: s.stOpen }, { v: 'acked', label: s.stAck }, { v: 'resolved', label: s.stResolved }];
+      V.setAlertStatus = (e) => set2({ alertStatus: e.target.value });
+      V.alertSev = ST.alertSev;
+      V.alertSevOpts = [{ v: 'all', label: s.allSeverities }, { v: 'crit', label: s.sevCrit }, { v: 'warn', label: s.sevWarn }, { v: 'info', label: s.sevInfo }];
+      V.setAlertSev = (e) => set2({ alertSev: e.target.value });
+
+      const secAlertFiltered = items('alerts')
+        .filter((a) => ST.alertStatus === 'all' ? a.status !== 'resolved' : a.status === ST.alertStatus)
+        .filter((a) => ST.alertSev === 'all' || a.severity === ST.alertSev)
+        .filter((a) => has([a.title, a.source, a.category, a.detail].join(' ')));
+      V.secAlerts = secAlertFiltered.slice(0, ST.secAlertLimit).map((a) => Object.assign({
+        title: a.title, t: fmtTime(a.created_at),
+        canAck: a.status === 'open' && canOp, ack: () => act(() => api('POST', '/admin/alerts/' + a.id + '/ack', {}), s.tAlertAcked),
+        canResolve: a.status !== 'resolved' && canOp, resolve: () => act(() => api('POST', '/admin/alerts/' + a.id + '/resolve', {}), s.stResolved),
+      }, sevMap[a.severity] || sevMap.info));
+      V.secAlertsHasMore = secAlertFiltered.length > ST.secAlertLimit;
+      V.secAlertsMoreLabel = F(s.showMore, { n: Math.max(0, secAlertFiltered.length - ST.secAlertLimit) });
+      V.secAlertsMore = () => set2({ secAlertLimit: ST.secAlertLimit + 20 });
+      if (!V.secAlerts.length) V.secAlerts = [Object.assign({ title: s.alertsNone, t: s.now, canAck: false, canResolve: false }, sevMap.info)];
+
+      const keys = items('security/keys').filter((k) => has([k.device, k.did, k.fingerprint].join(' ')));
       const maxAge = (D['security/keys'] && D['security/keys'].max_age_days) || 180;
       s.rotateEvery = s0.rotateEvery.replace(/\d+/, String(maxAge));
       V.keyRows = keys.map((k) => {
@@ -1352,15 +1545,15 @@
       const users = items('users');
       const missing = {};
       (mfa.missing || []).forEach((u) => { missing[u.id] = u; });
-      V.mfaRows = users.map((u) => Object.assign({
+      V.mfaRows = users.filter((u) => has([u.username, u.display_name].join(' '))).map((u) => Object.assign({
         name: u.username, ini: u.username.slice(0, 2).toUpperCase(), canRemind: !u.mfa_enabled && canOp && !(missing[u.id] && missing[u.id].reminded_at),
         remind: () => act(() => api('POST', '/admin/security/mfa/remind', { users: [u.id] }), F(s.tReminded, { name: u.username })),
       }, u.mfa_enabled ? st('ok', 'TOTP') : st('warn', s.mfaNone)));
       V.mfaSw = sw(!!mfa.required, () => {
-        if (!admin) return;
+        if (!admin) { flash(s.adminOnly); return; }
         act(() => api('PUT', '/admin/security/mfa', { required: !mfa.required }), mfa.required ? s.mfaReqOff : s.mfaReqOn);
       }, s.requireMfa);
-      const toks = items('security/tokens').filter((t) => !t.revoked_at);
+      const toks = items('security/tokens').filter((t) => !t.revoked_at).filter((t) => has([t.name, (t.scopes || []).join(' ')].join(' ')));
       V.tokRows = toks.map((t) => {
         const lm = minsAgo(t.last_used_at);
         return {
@@ -1374,7 +1567,7 @@
       const acl = items('security/acl');
       const allow = acl.filter((r) => r.action === 'allow');
       const deny = acl.filter((r) => r.action === 'deny');
-      const curL = ST.aclMode === 'allow' ? allow : deny;
+      const curL = (ST.aclMode === 'allow' ? allow : deny).filter((r) => has([r.cidr, r.note, r.created_by].join(' ')));
       V.aclRows = curL.map((r) => ({
         cidr: r.cidr, note: r.note || r.created_by || '', icon: ST.aclMode === 'allow' ? I.check : I.ban, fg: ST.aclMode === 'allow' ? c.ok : c.crit,
         remove: () => act(() => api('DELETE', '/admin/security/acl/' + r.id), F(s.tAclRemoved, { cidr: r.cidr })),
@@ -1383,6 +1576,7 @@
       V.aclDraft = ST.aclDraft;
       V.setAclDraft = (e) => set2({ aclDraft: e.target.value });
       V.addAcl = () => {
+        if (!admin) { flash(s.adminOnly); return; }
         const v = ST.aclDraft.trim();
         if (!/^[0-9a-fA-F:.]+(\/\d{1,3})?$/.test(v)) { flash(s.tBadCidr); return; }
         const doAdd = () => act(() => api('POST', '/admin/security/acl', { action: ST.aclMode, cidr: v, note: '' }), F(s.tAclAdded, { list: ST.aclMode === 'allow' ? s.allow : s.deny, cidr: v }), () => set2({ aclDraft: '' }));
@@ -1391,17 +1585,53 @@
           confirmBox(s.aclLockTitle, F(s.aclLockBody, { ip }), s.add, doAdd);
         } else doAdd();
       };
-      const bans = items('security/bans');
+      const bans = items('security/bans').filter((b) => has([b.name, b.did, b.ban_reason].join(' ')));
       V.banRows = bans.map((b) => ({ name: b.name, did: b.did, reason: b.ban_reason || '—', unban: () => act(() => api('POST', '/admin/devices/' + b.id + '/unban', {}), F(s.tUnbanned, { name: b.name })) }));
       V.banEmpty = V.banRows.length === 0;
       V.banCount = String(bans.length);
+
+      const tblocks = ((D['security/logins'] && D['security/logins'].temp_blocks) || []).filter((b) => has([b.ip, b.subject, b.kind].join(' ')));
+      V.tempBlockCount = String(tblocks.length);
+      V.tempBlockRows = tblocks.map((b) => {
+        const isIp = b.kind === 'ip' || (!!b.ip && b.kind !== 'subject');
+        return {
+          kindLabel: isIp ? s.blockIp : s.blockSubject,
+          fg: isIp ? c.crit : c.warn, bg: isIp ? c.critSoft : c.warnSoft,
+          label: isIp ? (b.ip || b.subject) : (b.subject || b.ip),
+          until: b.until ? F(s.until, { d: fmtTime(b.until) }) : '—',
+          unblock: () => {
+            if (!canOp) return;
+            const body = isIp ? { ip: b.ip || b.subject } : { subject: b.subject };
+            act(() => api('POST', '/admin/security/unblock', body), s.unblock + ' · ' + (b.ip || b.subject));
+          },
+        };
+      });
+      V.tempBlockEmpty = V.tempBlockRows.length === 0;
+
+      const secSess = (admin ? items('security/sessions') : []).filter((sn) => has([sn.subject, sn.ip, sn.user_agent, sn.kind].join(' ')));
+      V.sessionCount = String(secSess.length);
+      V.sessionRows = secSess.map((sn) => {
+        const isWeb = sn.kind === 'web';
+        const name = sn.subject || sn.id;
+        return {
+          kindLabel: isWeb ? s.sessionWeb : s.sessionDevice,
+          icon: isWeb ? I.sessions : I.devices,
+          fg: isWeb ? c.accent : c.ok, bg: isWeb ? c.accentSoft : c.okSoft,
+          subject: name,
+          current: !!sn.current,
+          meta: [sn.ip || '—', isWeb && sn.user_agent ? shortUA(sn.user_agent) : '', sn.last_seen_at ? ago(sn.last_seen_at) : fmtTime(sn.created_at)].filter(Boolean).join(' · '),
+          revoke: () => confirmBox(s.cfRevokeSession, F(s.cfRevokeSessionBody, { name }), s.revoke, () => act(() => api('DELETE', '/admin/security/sessions/' + encodeURIComponent(sn.kind) + '/' + encodeURIComponent(sn.id)), F(s.tSessionRevoked, { name }))),
+        };
+      });
+      V.sessionEmpty = V.sessionRows.length === 0;
+
       const noMfa = users.filter((u) => !u.mfa_enabled).length;
       V.secTiles = [
         { label: s.tAbn, value: abnN, sub: abnN ? s.needsReview : s.allClear, fg: abnN ? c.crit : c.ok, icon: I.alert },
         { label: s.tMfa, value: (users.length - noMfa) + ' / ' + users.length, sub: noMfa ? F(s.mfaCover, { n: noMfa }) : s.mfaCoverZero, fg: noMfa ? c.warn : c.ok, icon: I.lock },
         { label: s.tKeysDue, value: keysDue, sub: s.keysDueSub.replace(/\d+/, String(maxAge)), fg: keysDue ? c.warn : c.ok, icon: I.key },
         { label: s.tTokens, value: toks.length, sub: F(s.tokensSub, { n: toks.filter((t) => { const m = minsAgo(t.last_used_at); return m != null && m > 90 * 1440; }).length }), fg: c.muted, icon: I.key },
-        { label: s.tBanned, value: bans.length, sub: F(s.bannedSub, { n: deny.length }), fg: c.muted, icon: I.ban },
+        { label: s.tBanned, value: bans.length + tblocks.length, sub: F(s.bannedSub, { n: deny.length }), fg: c.muted, icon: I.ban },
       ];
     }
 
@@ -1470,26 +1700,72 @@
       };
       V.rangeSeg = seg([['1h', '1h'], ['24h', '24h'], ['7d', '7d']], range, (v) => { set2({ range: v, hov: null }); loadPage(); });
       const kindSt = { p2p: ['warn', s.kindP2p], relay: ['crit', s.kindRelay], frp: ['crit', s.kindFrp], auth: ['crit', s.kindAuth] };
-      const fails = items('failures');
-      V.failRows = fails.slice(0, 12).map((x) => Object.assign({ t: fmtTime(x.at).slice(6), parties: (x.a || '—') + (x.b ? ' ↔ ' + x.b : ''), reason: x.reason || x.detail || '—' }, st((kindSt[x.kind] || ['off', x.kind])[0], (kindSt[x.kind] || ['off', x.kind])[1])));
+      const fails = items('failures').filter((x) => has([x.a, x.b, x.reason, x.detail, x.kind].join(' ')));
+      V.failRows = fails.slice(0, ST.failLimit).map((x) => Object.assign({ t: fmtTime(x.at).slice(6), parties: (x.a || '—') + (x.b ? ' ↔ ' + x.b : ''), reason: x.reason || x.detail || '—' }, st((kindSt[x.kind] || ['off', x.kind])[0], (kindSt[x.kind] || ['off', x.kind])[1])));
+      V.failHasMore = fails.length > ST.failLimit;
+      V.failMoreLabel = F(s.showMore, { n: Math.max(0, fails.length - ST.failLimit) });
+      V.failMore = () => set2({ failLimit: ST.failLimit + 25 });
       const l24 = (D.failures && D.failures.last_24h) || {};
       V.failCount = Object.keys(l24).reduce((a, k) => a + l24[k], 0) + ' · 24h';
+
       const lvFg = { INFO: '#7FD3BC', WARN: '#F6B556', ERROR: '#FF8A7A', DEBUG: '#7C848C' };
       const lvF = ST.logLv;
-      V.logRows = logs.filter((l) => lvF === 'all' || String(l.level).toUpperCase() === lvF).slice(0, 14).reverse()
+      const filteredLogs = logs.filter((l) => (lvF === 'all' || String(l.level).toUpperCase() === lvF) && has([l.source, l.msg, l.level].join(' ')));
+      V.logRows = filteredLogs.slice(0, ST.logLimit).reverse()
         .map((l) => { const u = String(l.level || '').toUpperCase(); return { t: fmtClock(l.ts), lv: u, src: l.source || '—', msg: l.msg, fg: lvFg[u] || '#D7DCE0' }; });
       if (!V.logRows.length) V.logRows = [{ t: fmtClock(new Date()), lv: '—', src: 'meshportd', msg: s.noLogs, fg: '#7C848C' }];
+      V.logHasMore = filteredLogs.length > ST.logLimit;
+      V.logMoreLabel = F(s.showMore, { n: Math.max(0, filteredLogs.length - ST.logLimit) });
+      V.logMore = () => set2({ logLimit: ST.logLimit + 100 });
       V.logSeg = seg([['all', s.logAll], ['INFO', 'INFO'], ['WARN', 'WARN'], ['ERROR', 'ERROR']], lvF, (v) => set2({ logLv: v }));
       V.pausedStr = ST.paused ? 'true' : 'false';
       V.pauseIcon = ST.paused ? I.play : I.pause;
       V.pauseLabel = ST.paused ? s.resume : s.pause;
       V.togglePause = () => set2({ paused: !ST.paused });
+
+      V.alertStatus = ST.alertStatus;
+      V.alertStatusOpts = [{ v: 'all', label: s.allStatuses }, { v: 'open', label: s.stOpen }, { v: 'acked', label: s.stAck }, { v: 'resolved', label: s.stResolved }];
+      V.setAlertStatus = (e) => set2({ alertStatus: e.target.value });
+      V.alertSev = ST.alertSev;
+      V.alertSevOpts = [{ v: 'all', label: s.allSeverities }, { v: 'crit', label: s.sevCrit }, { v: 'warn', label: s.sevWarn }, { v: 'info', label: s.sevInfo }];
+      V.setAlertSev = (e) => set2({ alertSev: e.target.value });
+
       const alSt = { open: ['warn', s.stOpen], acked: ['info', s.stAck], resolved: ['ok', s.stResolved] };
-      V.alertHist = items('alerts').slice(0, 12).map((a) => Object.assign({
+      const filteredAlerts = items('alerts')
+        .filter((a) => ST.alertStatus === 'all' || a.status === ST.alertStatus)
+        .filter((a) => ST.alertSev === 'all' || a.severity === ST.alertSev)
+        .filter((a) => has([a.title, a.source, a.category, a.detail].join(' ')));
+      V.alertHist = filteredAlerts.slice(0, ST.alertLimit).map((a) => Object.assign({
         title: a.title, t: fmtTime(a.created_at), dur: (a.count > 1 ? '×' + a.count + ' · ' : '') + (a.source || a.category || ''),
+        canAck: a.status === 'open' && canOp, ack: () => act(() => api('POST', '/admin/alerts/' + a.id + '/ack', {}), s.tAlertAcked),
         canResolve: a.status !== 'resolved' && canOp, resolve: () => act(() => api('POST', '/admin/alerts/' + a.id + '/resolve', {}), s.stResolved),
       }, sevMap[a.severity] || sevMap.info, st((alSt[a.status] || alSt.open)[0], (alSt[a.status] || alSt.open)[1])));
-      if (!V.alertHist.length) V.alertHist = [Object.assign({ title: s.alertsNone, t: s.now, dur: 'meshportd', canResolve: false }, sevMap.info, st('ok', s.stResolved))];
+      V.alertHasMore = filteredAlerts.length > ST.alertLimit;
+      V.alertMoreLabel = F(s.showMore, { n: Math.max(0, filteredAlerts.length - ST.alertLimit) });
+      V.alertMore = () => set2({ alertLimit: ST.alertLimit + 25 });
+      if (!V.alertHist.length) V.alertHist = [Object.assign({ title: s.alertsNone, t: s.now, dur: 'meshportd', canAck: false, canResolve: false }, sevMap.info, st('ok', s.stResolved))];
+
+      const rawAudit = items('audit');
+      const actionSet = {};
+      rawAudit.forEach((a) => { if (a.action) actionSet[a.action] = true; });
+      const aq = (ST.auditQ || '').trim().toLowerCase();
+      const filteredAudit = rawAudit
+        .filter((a) => !ST.auditAction || a.action === ST.auditAction)
+        .filter((a) => !aq || [a.actor, a.action, a.target_type, a.target_id, a.ip].join(' ').toLowerCase().indexOf(aq) >= 0)
+        .filter((a) => has([a.actor, a.action, a.target_type, a.target_id, a.ip].join(' ')));
+      V.auditQ = ST.auditQ;
+      V.setAuditQ = (e) => set2({ auditQ: e.target.value });
+      V.auditAction = ST.auditAction;
+      V.auditActionOpts = [{ v: '', label: s.auditAllActions }].concat(Object.keys(actionSet).sort().map((k) => ({ v: k, label: k })));
+      V.setAuditAction = (e) => set2({ auditAction: e.target.value });
+      V.auditRows = filteredAudit.slice(0, ST.auditLimit).map((a) => ({
+        t: fmtTime(a.at), actor: a.actor || a.actor_type || '—', action: a.action || '—',
+        target: [a.target_type, a.target_id].filter(Boolean).join(': ') || '—', ip: a.ip || '—',
+      }));
+      V.auditEmpty = V.auditRows.length === 0;
+      V.auditHasMore = filteredAudit.length > ST.auditLimit;
+      V.auditMoreLabel = F(s.showMore, { n: Math.max(0, filteredAudit.length - ST.auditLimit) });
+      V.auditMore = () => set2({ auditLimit: ST.auditLimit + 50 });
     }
 
     // ---------- system
@@ -1518,13 +1794,29 @@
       const pages = db.pages || 0;
       const used = pages ? Math.round(((pages - (db.free_pages || 0)) / pages) * 100) : 0;
       const rows = db.rows ? Object.keys(db.rows).reduce((a, k) => a + db.rows[k], 0) : 0;
-      V.db = st('ok', s.healthy);
+      const integ = db.integrity;
+      V.db = !integ ? st('ok', s.healthy) : integ === 'ok' ? st('ok', s.integrityOk) : st('crit', integ);
+      V.dbChecking = ST.dbChecking ? 'true' : 'false';
+      V.verifyDb = async () => {
+        if (ST.dbChecking) return;
+        set2({ dbChecking: true });
+        try {
+          D['system/db'] = await GET('system/db?check=1');
+          const res = D['system/db'].integrity;
+          flash(res === 'ok' ? s.integrityOk : (s.integrityCheck + ': ' + res));
+        } catch (e) { flash(e.message); }
+        set2({ dbChecking: false });
+      };
       V.dbMeters = [
         { label: s.diskUse, detail: lt.disk != null ? Math.round(lt.disk) + '% · ' + (lt.disk_free_gb != null ? lt.disk_free_gb.toFixed(1) + ' GB free' : '') : '—', pct: Math.round(lt.disk || 0), bar: (lt.disk || 0) >= 90 ? c.critDot : (lt.disk || 0) >= 75 ? c.warnDot : c.okDot },
         { label: s.dbPages, detail: (pages - (db.free_pages || 0)) + ' / ' + pages, pct: used, bar: c.okDot },
       ];
       V.dbFacts = [{ label: s.dbEngine, value: db.engine || '—' }, { label: s.dbSize, value: fmtBytes((db.size_bytes || 0) + (db.wal_bytes || 0)) },
         { label: s.dbRows, value: rows.toLocaleString() }, { label: s.dbSchema, value: db.schema_version != null ? 'v' + db.schema_version : '—' }];
+      V.dbHasPath = !!db.path;
+      V.dbPath = db.path || '';
+      V.dbTables = db.rows ? Object.keys(db.rows).sort().map((k) => ({ name: k, count: String(db.rows[k]) })) : [];
+      V.dbHasTables = V.dbTables.length > 0;
       const latest = upd.latest || upd.current;
       V.verRows = items('system/versions').map((v) => {
         const isCore = v.name === 'meshportd';
@@ -1537,25 +1829,40 @@
       s.backupPolicy = F(s0.backupPolicy, { h: pad(sched.hour_utc != null ? sched.hour_utc : 3), n: sched.keep || 14 });
       const bks = bk.items || [];
       const running = bks.some((b) => b.status === 'running');
-      V.bkRows = bks.slice(0, 6).map((b) => Object.assign({
-        t: fmtFull(b.created_at), kind: b.kind === 'manual' ? s.manual : s.auto, size: b.size ? fmtBytes(b.size) : '—',
-        dl: () => { if (b.status === 'ok') { location.href = '/api/v1/admin/system/backups/' + encodeURIComponent(b.id) + '/download'; flash(s.tDownload); } },
-      }, b.status === 'running' ? st('info', s.backingUp) : b.status === 'ok' ? st('ok', s.resOk) : st('crit', s.backupFailed)));
+      V.bkRows = bks.slice(0, ST.bkLimit).map((b) => {
+        const sha = b.sha256 ? s.sha256 + ': ' + String(b.sha256).slice(0, 16) + '…' : '';
+        const meta = b.error ? (s.errorDetail + ': ' + b.error) : sha;
+        return Object.assign({
+          t: fmtFull(b.created_at), kind: b.kind === 'manual' ? s.manual : s.auto, size: b.size ? fmtBytes(b.size) : '—',
+          dlDisabled: b.status === 'ok' ? 'false' : 'true',
+          hasMeta: !!meta, meta, metaFg: b.error ? c.crit : c.faint,
+          dl: () => { if (b.status === 'ok') { location.href = '/api/v1/admin/system/backups/' + encodeURIComponent(b.id) + '/download'; flash(s.tDownload); } },
+          remove: () => { if (admin) confirmBox(s.cfDelBackup, F(s.cfDelBackupBody, { name: b.file || b.id }), s.delete, () => act(() => api('DELETE', '/admin/system/backups/' + encodeURIComponent(b.id)), s.tBackupDeleted)); },
+        }, b.status === 'running' ? st('info', s.backingUp) : b.status === 'ok' ? st('ok', s.resOk) : st('crit', s.backupFailed));
+      });
+      V.bkHasMore = bks.length > ST.bkLimit;
+      V.bkMoreLabel = F(s.showMore, { n: Math.max(0, bks.length - ST.bkLimit) });
+      V.bkMore = () => set2({ bkLimit: ST.bkLimit + 15 });
       V.backupNow = () => { if (!running) act(() => api('POST', '/admin/system/backups', {}), s.tBackupStarted); };
       V.backupBusy = running ? 'true' : 'false';
       V.backupBtn = running ? s.backingUp : s.backupNow;
       V.hookRows = items('system/webhooks').map((h) => {
         const okc = h.last_status >= 200 && h.last_status < 300;
+        const fc = Number(h.fail_count) || 0;
         return Object.assign({
+          name: h.name || '', hasName: !!h.name,
+          hasFail: fc > 0, failLabel: F(s.failCount, { n: fc }),
           url: h.url, ev: (h.events || []).join(', ') || '*',
           last: h.last_delivery_at ? F(s.lastDelivery, { code: h.last_status ? 'HTTP ' + h.last_status : h.last_error || 'error' }) : s.lastNever,
           lastFg: !h.last_delivery_at ? c.muted : okc ? c.ok : c.crit,
+          edit: () => { if (admin) hookForm(h); },
+          deliveries: () => { if (admin) webhookDeliveriesSheet(h); },
           test: () => act(() => api('POST', '/admin/system/webhooks/' + h.id + '/test', {}), s.tHookTest),
           remove: () => confirmBox(s.cfDelHook, F(s.cfDelHookBody, { name: h.name || h.url }), s.delete, () => act(() => api('DELETE', '/admin/system/webhooks/' + h.id), F(s.tDeleted, { name: h.name || h.url }))),
-        }, sw(!!h.enabled, () => act(() => api('PATCH', '/admin/system/webhooks/' + h.id, { enabled: !h.enabled }), s.saved), h.url));
+        }, sw(!!h.enabled, () => { if (admin) act(() => api('PATCH', '/admin/system/webhooks/' + h.id, { enabled: !h.enabled }), s.saved); }, h.url));
       });
       V.hookEmpty = V.hookRows.length === 0;
-      V.addHook = hookForm;
+      V.addHook = () => { if (admin) hookForm(null); else flash(s.adminOnly); };
       V.keyList = (admin ? items('system/api-keys') : []).filter((k) => !k.revoked_at).map((k) => ({
         name: k.name, key: (k.prefix || '') + '…', created: fmtDate(k.created_at), scope: (k.scopes || []).join(', '),
         copy: () => copy(k.prefix || ''),
@@ -1617,14 +1924,27 @@
     const nodes = items('frp/nodes');
     if (!nodes.length) { flash(s.noNodes); return; }
     if (m) {
-      const web = m.proto === 'http' || m.proto === 'https';
-      set({ overlay: 'map', mf: { id: m.id, name: m.name, device: m.device_id, node: m.node_id, proto: m.proto, lip: m.local_ip, lport: String(m.local_port),
-        remote: web ? (m.domains || [])[0] || m.subdomain || '' : m.proto === 'stcp' || m.proto === 'xtcp' ? '' : String(m.remote_port || ''), err: '' } });
+      set({ overlay: 'map', mf: {
+        id: m.id, name: m.name, device: m.device_id, node: m.node_id, proto: m.proto,
+        lip: m.local_ip, lport: String(m.local_port),
+        remote: m.proto === 'tcp' || m.proto === 'udp' ? String(m.remote_port || '') : '',
+        subdomain: m.subdomain || '',
+        domains: Array.isArray(m.domains) ? m.domains.join(', ') : '',
+        secretKey: m.secret_key || '',
+        bw: m.bandwidth_limit || '',
+        useEncryption: m.use_encryption !== false,
+        useCompression: !!m.use_compression,
+        err: '',
+      } });
       return;
     }
     const devs = items('devices').filter((d) => d.status === 'active' && (d.level === 'member' || d.level === 'admin'));
     if (!devs.length) { flash(s.lvMemberDesc); return; }
-    set({ overlay: 'map', mf: { id: null, name: '', device: devs[0].id, node: nodes[0].id, proto: 'tcp', lip: '127.0.0.1', lport: '', remote: '', err: '' } });
+    set({ overlay: 'map', mf: {
+      id: null, name: '', device: devs[0].id, node: nodes[0].id, proto: 'tcp',
+      lip: '127.0.0.1', lport: '', remote: '', subdomain: '', domains: '', secretKey: '',
+      bw: '', useEncryption: true, useCompression: false, err: '',
+    } });
   }
   async function saveMap() {
     const s = S();
@@ -1633,21 +1953,48 @@
     if (!String(f.name).trim() || !String(f.lport).trim()) { set({ mf: Object.assign({}, f, { err: s.tNeedFields }) }); return; }
     const web = f.proto === 'http' || f.proto === 'https';
     const secret = f.proto === 'stcp' || f.proto === 'xtcp';
-    const body = { name: f.name.trim(), node: f.node, proto: f.proto, local_ip: f.lip.trim() || '127.0.0.1', local_port: num(f.lport, 0) };
-    if (web) body.domains = f.remote.trim() ? [f.remote.trim()] : [];
-    else if (secret) { if (f.remote.trim()) body.secret_key = f.remote.trim(); } else body.remote_port = num(f.remote, 0);
+    const body = {
+      name: f.name.trim(), node: f.node, proto: f.proto,
+      local_ip: f.lip.trim() || '127.0.0.1', local_port: num(f.lport, 0),
+      bandwidth_limit: String(f.bw || '').trim(),
+      use_encryption: f.useEncryption !== false,
+      use_compression: !!f.useCompression,
+    };
+    if (web) {
+      body.subdomain = String(f.subdomain || '').trim();
+      body.domains = String(f.domains || '').split(',').map((x) => x.trim()).filter(Boolean);
+    } else if (secret) {
+      if (String(f.secretKey || '').trim()) body.secret_key = String(f.secretKey).trim();
+    } else {
+      body.remote_port = num(f.remote, 0);
+    }
     set({ mf: Object.assign({}, f, { busy: true, err: '' }) });
     try {
-      if (f.id) await api('PATCH', '/admin/frp/mappings/' + f.id, body);
-      else await api('POST', '/admin/frp/mappings', Object.assign({ device: f.device }, body));
+      let res;
+      if (f.id) res = await api('PATCH', '/admin/frp/mappings/' + f.id, body);
+      else res = await api('POST', '/admin/frp/mappings', Object.assign({ device: f.device }, body));
       set({ overlay: null, mf: null });
       flash(F(f.id ? s.tMapSaved : s.tMapCreated, { name: body.name }));
+      if (secret && res && res.secret_key && !body.secret_key) {
+        setTimeout(() => infoSheet(s.fSecretKey + ' · ' + body.name, s.secretKeyAuto, [[s.fSecretKey, res.secret_key]]), 0);
+      }
       reloadSoon(100);
     } catch (e) {
       set({ mf: Object.assign({}, ST.mf, { busy: false, err: e.message }) });
     }
   }
 
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('online', () => {
+      if (ST.view === 'admin') { LIVE.retry = 0; startStream(); loadPage(); }
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ST.view === 'admin') {
+      if (!LIVE.wsOn) { LIVE.retry = 0; startStream(); }
+      loadPage();
+    }
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (ST.cf) set({ cf: null });

@@ -98,6 +98,13 @@ func ValidateMapping(db *store.DB, m *store.Mapping, node *store.Node) error {
 		if m.RemotePort == node.BindPort || m.RemotePort == node.VhostHTTPPort || m.RemotePort == node.VhostHTTPSPort {
 			return fmt.Errorf("remote_port %d is used by frps itself", m.RemotePort)
 		}
+		if node.DashboardAddr != "" {
+			if _, dp, err := net.SplitHostPort(node.DashboardAddr); err == nil {
+				if dpi, err := strconv.Atoi(dp); err == nil && m.RemotePort == dpi {
+					return fmt.Errorf("remote_port %d is used by frps dashboard", m.RemotePort)
+				}
+			}
+		}
 		family := "tcp"
 		if m.Proto == "udp" {
 			family = "udp"

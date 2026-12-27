@@ -92,3 +92,14 @@ func Status() string {
 	}
 	return ag.Status()
 }
+
+// NetworkChanged notifies the running core that network connectivity changed
+// (e.g. Wi-Fi <-> cellular handoff). It is safe to call when stopped.
+func NetworkChanged() {
+	mu.Lock()
+	a := ag
+	mu.Unlock()
+	if a != nil {
+		a.NetworkChanged()
+	}
+}

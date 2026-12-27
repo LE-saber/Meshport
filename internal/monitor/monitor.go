@@ -3,13 +3,8 @@
 package monitor
 
 import (
-	"bufio"
 	"context"
-	"os"
-	"strconv"
-	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"meshport/internal/events"
@@ -108,12 +103,9 @@ func (m *Monitor) sample() map[string]float64 {
 		}
 		m.prevNet = [2]uint64{rx, tx}
 	}
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(m.dataDir, &st); err == nil && st.Blocks > 0 {
-		total := float64(st.Blocks) * float64(st.Bsize)
-		free := float64(st.Bavail) * float64(st.Bsize)
-		vals["disk"] = round1((total - free) / total * 100)
-		vals["disk_free_gb"] = round1(free / 1e9)
+	if diskPct, freeGB, ok := readDisk(m.dataDir); ok {
+		vals["disk"] = diskPct
+		vals["disk_free_gb"] = freeGB
 	}
 	if l, ok := readLoad(); ok {
 		vals["load1"] = l
@@ -228,95 +220,3 @@ func downsample(pts []Point, n int) []Point {
 }
 
 func round1(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }
-
-// ---------- /proc readers ----------
-
-func readCPU() (idle, total uint64, ok bool) {
-	f, err := os.Open("/proc/stat")
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	if !sc.Scan() {
-		return
-	}
-	fields := strings.Fields(sc.Text())
-	if len(fields) < 5 || fields[0] != "cpu" {
-		return
-	}
-	for i, s := range fields[1:] {
-		v, _ := strconv.ParseUint(s, 10, 64)
-		total += v
-		if i == 3 || i == 4 { // idle + iowait
-			idle += v
-		}
-	}
-	return idle, total, true
-}
-
-func readMem() (used, total uint64, ok bool) {
-	f, err := os.Open("/proc/meminfo")
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	var avail uint64
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		k, v, _ := strings.Cut(sc.Text(), ":")
-		n, _ := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(v), " kB"), 10, 64)
-		switch k {
-		case "MemTotal":
-			total = n * 1024
-		case "MemAvailable":
-			avail = n * 1024
-		}
-	}
-	if total == 0 {
-		return
-	}
-	return total - avail, total, true
-}
-
-func readNet() (rx, tx uint64, ok bool) {
-	f, err := os.Open("/proc/net/dev")
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		name, rest, found := strings.Cut(sc.Text(), ":")
-		if !found {
-			continue
-		}
-		name = strings.TrimSpace(name)
-		if name == "lo" {
-			continue
-		}
-		fs := strings.Fields(rest)
-		if len(fs) < 9 {
-			continue
-		}
-		r, _ := strconv.ParseUint(fs[0], 10, 64)
-		t, _ := strconv.ParseUint(fs[8], 10, 64)
-		rx += r
-		tx += t
-		ok = true
-	}
-	return
-}
-
-func readLoad() (float64, bool) {
-	b, err := os.ReadFile("/proc/loadavg")
-	if err != nil {
-		return 0, false
-	}
-	fs := strings.Fields(string(b))
-	if len(fs) == 0 {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(fs[0], 64)
-	return v, err == nil
-}
