@@ -94,7 +94,7 @@ func (a *Agent) SendFile(peer, path, name, mode string, removeAfter bool) (Messa
 	}
 	a.msgs.add(m)
 	a.events.publish("message", a.msgView(*m))
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 	return a.msgView(*m), nil
 }
 
@@ -750,7 +750,7 @@ func (a *Agent) startFileReceive(msgID, from string, ref *FileRef, l *link) {
 		a.sendControl(from, &Envelope{V: 1, K: "accept", IDs: []string{ref.TID}}, l)
 		return
 	}
-	go a.downloadRelay(msgID, from, ref)
+	a.spawnBG(func() { a.downloadRelay(msgID, from, ref) })
 }
 
 // onFileChannel handles an incoming "f:<tid>" data channel.

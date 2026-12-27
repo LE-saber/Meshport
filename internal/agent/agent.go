@@ -81,6 +81,10 @@ type Agent struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
+
+	bgMu      sync.Mutex
+	bgStopped bool
+	bgWG      sync.WaitGroup
 }
 
 // New loads (or creates) the client state in opt.DataDir.
@@ -154,6 +158,9 @@ func New(opt Options) (*Agent, error) {
 // Start opens the local API and begins connecting to the server.
 func (a *Agent) Start() error {
 	a.ctx, a.cancel = context.WithCancel(context.Background())
+	a.bgMu.Lock()
+	a.bgStopped = false
+	a.bgMu.Unlock()
 	ln, err := net.Listen("tcp", a.opt.Listen)
 	if err != nil {
 		return err
@@ -185,7 +192,25 @@ func (a *Agent) Stop() {
 	defer cancel()
 	_ = a.httpSrv.Shutdown(ctx)
 	a.wg.Wait()
+	a.bgMu.Lock()
+	a.bgStopped = true
+	a.bgMu.Unlock()
+	a.bgWG.Wait()
 	a.logs.Close()
+}
+
+func (a *Agent) spawnBG(fn func()) {
+	a.bgMu.Lock()
+	if a.bgStopped {
+		a.bgMu.Unlock()
+		return
+	}
+	a.bgWG.Add(1)
+	a.bgMu.Unlock()
+	go func() {
+		defer a.bgWG.Done()
+		fn()
+	}()
 }
 
 // Addr is the local API address (host:port).

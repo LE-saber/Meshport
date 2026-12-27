@@ -39,7 +39,7 @@ func (a *Agent) SendText(peer, text, mode string) (Message, error) {
 	m := &Message{ID: newID("m"), Peer: peer, Out: true, Kind: "text", Text: text, TS: nowMS(), Mode: mode, Status: "sending"}
 	a.msgs.add(m)
 	a.events.publish("message", a.msgView(*m))
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 	return a.msgView(*m), nil
 }
 
@@ -177,7 +177,7 @@ func (a *Agent) retryOne(m Message) {
 			return
 		}
 	}
-	go a.deliver(m.ID)
+	a.spawnBG(func() { a.deliver(m.ID) })
 }
 
 // Retry re-sends a failed or pending message (from the UI).
@@ -189,7 +189,7 @@ func (a *Agent) Retry(id string) error {
 	if m.Status != "failed" && m.Status != "pending" {
 		return errors.New("訊息已送出")
 	}
-	go a.deliver(id)
+	a.spawnBG(func() { a.deliver(id) })
 	return nil
 }
 
@@ -219,7 +219,7 @@ func (a *Agent) RecallMessage(id string) error {
 	if xferID != "" {
 		_ = a.CancelTransfer(xferID)
 	}
-	go func() {
+	a.spawnBG(func() {
 		effMode := mode
 		if !validMode(effMode) {
 			effMode = a.st.get().modeFor(peer)
@@ -259,7 +259,7 @@ func (a *Agent) RecallMessage(id string) error {
 			defer cancel()
 			_ = a.api(ctx, "DELETE", "/messages/"+serverID, nil, nil)
 		}
-	}()
+	})
 	return nil
 }
 
